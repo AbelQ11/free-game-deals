@@ -22,6 +22,7 @@ const {
     clean_text,
     clean_description,
     safe_link,
+    safe_image,
     infer_store,
 } = require('../lib/sanitize');
 const {
@@ -31,6 +32,11 @@ const {
     get_index_html,
     get_stats_html,
     get_request_lang,
+    set_lang_headers,
+    apply_page_meta,
+    render_collection_page,
+    lang_url,
+    LANGUAGES,
 } = require('../lib/render');
 
 function register_page_routes(app, { db, run_query, run_get }) {
@@ -41,14 +47,49 @@ function register_page_routes(app, { db, run_query, run_get }) {
         legacyHeaders: false,
     });
 
+    function sitemap_alternates(path) {
+        const links = LANGUAGES.map(
+            (code) =>
+                `<xhtml:link rel="alternate" hreflang="${code}" href="${escape_xml(
+                    lang_url(path, code)
+                )}"/>`
+        );
+        links.push(
+            `<xhtml:link rel="alternate" hreflang="x-default" href="${escape_xml(
+                lang_url(path, 'en')
+            )}"/>`
+        );
+        return links.join('');
+    }
+
+    function sitemap_entry(path, lastmod, changefreq, priority, images = []) {
+        const image_tags = images
+            .filter(Boolean)
+            .map(
+                (url) =>
+                    `<image:image><image:loc>${escape_xml(url)}</image:loc></image:image>`
+            )
+            .join('');
+
+        return (
+            '<url>' +
+            `<loc>${escape_xml(lang_url(path, 'en'))}</loc>` +
+            `<lastmod>${escape_xml(lastmod)}</lastmod>` +
+            `<changefreq>${changefreq}</changefreq>` +
+            `<priority>${priority}</priority>` +
+            sitemap_alternates(path) +
+            image_tags +
+            '</url>'
+        );
+    }
+
     app.get('/sitemap.xml', sitemap_limiter, (req, res, next) => {
         run_query(
             db,
-            `SELECT id, date FROM sent_deals
-             WHERE ${ACTIVE_DEALS_WHERE}
+            `SELECT id, date, thumb FROM sent_deals
+             WHERE notified = 1
              ORDER BY date DESC
-             LIMIT 500`,
-            [Math.floor(Date.now() / 1000)]
+             LIMIT 500`
         )
             .then((rows) => {
                 let last_mod_date = new Date().toISOString().split('T')[0];
@@ -57,42 +98,49 @@ function register_page_routes(app, { db, run_query, run_get }) {
                         clean_text(rows[0].date, 32).split(' ')[0] || last_mod_date;
                 }
 
-                const pages = [
-                    {
-                        path: '/',
-                        lastmod: last_mod_date,
-                        changefreq: 'hourly',
-                        priority: '1.0',
-                    },
-                    {
-                        path: '/stats',
-                        lastmod: last_mod_date,
-                        changefreq: 'daily',
-                        priority: '0.7',
-                    },
-                ];
+                let xml = '<?xml version="1.0" encoding="UTF-8"?>';
+                xml +=
+                    '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" ' +
+                    'xmlns:xhtml="http://www.w3.org/1999/xhtml" ' +
+                    'xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">';
+
+                xml += sitemap_entry('/', last_mod_date, 'hourly', '1.0');
+                xml += sitemap_entry(
+                    '/free-games-this-week',
+                    last_mod_date,
+                    'daily',
+                    '0.9'
+                );
+                xml += sitemap_entry(
+                    '/free-games/steam',
+                    last_mod_date,
+                    'daily',
+                    '0.8'
+                );
+                xml += sitemap_entry(
+                    '/free-games/epic-games',
+                    last_mod_date,
+                    'daily',
+                    '0.8'
+                );
+                xml += sitemap_entry('/free-games/gog', last_mod_date, 'daily', '0.8');
+                xml += sitemap_entry('/stats', last_mod_date, 'daily', '0.7');
 
                 for (const row of rows) {
                     const id = clean_text(row.id, 120);
                     if (!id) continue;
-                    pages.push({
-                        path: `/deal/${encodeURIComponent(id)}`,
-                        lastmod:
-                            clean_text(row.date, 32).split(' ')[0] || last_mod_date,
-                        changefreq: 'weekly',
-                        priority: '0.6',
-                    });
+                    const lastmod =
+                        clean_text(row.date, 32).split(' ')[0] || last_mod_date;
+                    const image = safe_image(row.thumb);
+                    xml += sitemap_entry(
+                        `/deal/${encodeURIComponent(id)}`,
+                        lastmod,
+                        'weekly',
+                        '0.6',
+                        image ? [image] : []
+                    );
                 }
 
-                let xml = '<?xml version="1.0" encoding="UTF-8"?>';
-                xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
-                for (const page of pages) {
-                    xml += `<url><loc>${escape_xml(
-                        `${BASE_URL}${page.path}`
-                    )}</loc><lastmod>${escape_xml(page.lastmod)}</lastmod><changefreq>${
-                        page.changefreq
-                    }</changefreq><priority>${page.priority}</priority></url>`;
-                }
                 xml += '</urlset>';
 
                 res.set('Content-Type', 'text/xml; charset=utf-8');
@@ -106,7 +154,7 @@ function register_page_routes(app, { db, run_query, run_get }) {
         res.type('text/plain');
         res.set('Cache-Control', 'public, max-age=86400');
         res.send(
-            `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth/\nSitemap: ${BASE_URL}/sitemap.xml\n`
+            `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth/\nDisallow: /dashboard\nSitemap: ${BASE_URL}/sitemap.xml\n`
         );
     });
 
@@ -188,9 +236,21 @@ function register_page_routes(app, { db, run_query, run_get }) {
             theme_color: '#ff3da6',
             icons: [
                 {
-                    src: '/favicon.jpg',
-                    sizes: '256x256',
-                    type: 'image/jpeg',
+                    src: '/favicon-192.png',
+                    sizes: '192x192',
+                    type: 'image/png',
+                    purpose: 'any',
+                },
+                {
+                    src: '/favicon-512.png',
+                    sizes: '512x512',
+                    type: 'image/png',
+                    purpose: 'any',
+                },
+                {
+                    src: '/apple-touch-icon.png',
+                    sizes: '180x180',
+                    type: 'image/png',
                     purpose: 'any',
                 },
             ],
@@ -209,9 +269,19 @@ function register_page_routes(app, { db, run_query, run_get }) {
         )
             .then((rows) => {
                 const lang = get_request_lang(req);
+                set_lang_headers(req, res, lang);
+                const html = apply_page_meta(
+                    get_index_html(render_game_cards(rows, lang), lang, rows),
+                    {
+                        lang,
+                        path: '/',
+                        title_key: 'homePageTitle',
+                        description_key: 'homeMetaDescription',
+                    }
+                );
                 res.set('Content-Type', 'text/html; charset=utf-8');
                 res.set('Cache-Control', 'no-cache');
-                res.send(get_index_html(render_game_cards(rows, lang), lang));
+                res.send(html);
             })
             .catch((error) => next(error));
     });
@@ -222,13 +292,109 @@ function register_page_routes(app, { db, run_query, run_get }) {
     });
 
     app.get('/stats', (req, res) => {
+        const lang = get_request_lang(req);
+        set_lang_headers(req, res, lang);
+        const html = apply_page_meta(get_stats_html(lang), {
+            lang,
+            path: '/stats',
+            title_key: 'statsPageTitle',
+            description_key: 'statsMetaDescription',
+        });
         res.set('Content-Type', 'text/html; charset=utf-8');
         res.set('Cache-Control', 'no-cache');
-        res.send(get_stats_html(get_request_lang(req)));
+        res.send(html);
     });
 
     app.get('/stats.html', (req, res) => {
         res.redirect(301, '/stats');
+    });
+
+    const STORE_PAGES = [
+        {
+            path: '/free-games/steam',
+            store: 'Steam',
+            title_key: 'steamLandingTitle',
+            description_key: 'steamLandingDescription',
+            intro_key: 'steamLandingIntro',
+        },
+        {
+            path: '/free-games/epic-games',
+            store: 'Epic Games',
+            title_key: 'epicLandingTitle',
+            description_key: 'epicLandingDescription',
+            intro_key: 'epicLandingIntro',
+        },
+        {
+            path: '/free-games/gog',
+            store: 'GOG',
+            title_key: 'gogLandingTitle',
+            description_key: 'gogLandingDescription',
+            intro_key: 'gogLandingIntro',
+        },
+    ];
+
+    for (const page of STORE_PAGES) {
+        app.get(page.path, (req, res, next) => {
+            const lang = get_request_lang(req);
+            set_lang_headers(req, res, lang);
+
+            run_query(
+                db,
+                `SELECT id, title, thumb, link, description, date, end_date, store
+                 FROM sent_deals
+                 WHERE store = ? AND ${ACTIVE_DEALS_WHERE}
+                 ORDER BY date DESC
+                 LIMIT 100`,
+                [page.store, Math.floor(Date.now() / 1000)]
+            )
+                .then((rows) => {
+                    res.set('Content-Type', 'text/html; charset=utf-8');
+                    res.set('Cache-Control', 'no-cache');
+                    res.send(
+                        render_collection_page({
+                            lang,
+                            path: page.path,
+                            title_key: page.title_key,
+                            description_key: page.description_key,
+                            heading_key: page.title_key,
+                            intro_key: page.intro_key,
+                            rows,
+                        })
+                    );
+                })
+                .catch((error) => next(error));
+        });
+    }
+
+    app.get('/free-games-this-week', (req, res, next) => {
+        const lang = get_request_lang(req);
+        set_lang_headers(req, res, lang);
+
+        run_query(
+            db,
+            `SELECT id, title, thumb, link, description, date, end_date, store
+             FROM sent_deals
+             WHERE ${ACTIVE_DEALS_WHERE}
+             ORDER BY date DESC
+             LIMIT 100`,
+            [Math.floor(Date.now() / 1000)]
+        )
+            .then((rows) => {
+                res.set('Content-Type', 'text/html; charset=utf-8');
+                res.set('Cache-Control', 'no-cache');
+                res.send(
+                    render_collection_page({
+                        lang,
+                        path: '/free-games-this-week',
+                        title_key: 'thisWeekLandingTitle',
+                        description_key: 'thisWeekLandingDescription',
+                        heading_key: 'thisWeekLandingTitle',
+                        intro_key: 'thisWeekLandingIntro',
+                        rows,
+                    })
+                );
+            })
+            .catch((error) => next(error));
     });
 
     app.get('/deal/:id', (req, res, next) => {
@@ -241,8 +407,8 @@ function register_page_routes(app, { db, run_query, run_get }) {
             db,
             `SELECT id, title, thumb, link, description, date, end_date, store
              FROM sent_deals
-             WHERE id = ? AND ${ACTIVE_DEALS_WHERE}`,
-            [deal_id, Math.floor(Date.now() / 1000)]
+             WHERE id = ?`,
+            [deal_id]
         )
             .then((row) => {
                 if (!row) return res.status(404).type('text/plain').send('Not found');
@@ -256,9 +422,11 @@ function register_page_routes(app, { db, run_query, run_get }) {
                      LIMIT 6`,
                     [deal_id, Math.floor(Date.now() / 1000)]
                 ).then((related) => {
+                    const lang = get_request_lang(req);
+                    set_lang_headers(req, res, lang);
                     res.set('Content-Type', 'text/html; charset=utf-8');
                     res.set('Cache-Control', 'no-cache');
-                    res.send(render_deal_page(row, related, get_request_lang(req)));
+                    res.send(render_deal_page(row, related, lang));
                 });
             })
             .catch((error) => next(error));

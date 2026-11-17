@@ -1,42 +1,50 @@
 <!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
-    <title data-i18n="statsPageTitle">Free Game Deals Statistics — Free Games Found &amp; Servers</title>
+    <title>__PAGE_TITLE__</title>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark">
-    <link rel="icon" type="image/png" href="/favicon.jpg">
+    <link rel="icon" href="/favicon.ico" sizes="any">
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="/favicon-192.png">
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <meta name="google-site-verification" content="9fB6Ypqr2mNHRWzxg3n9ij7b5Hqw23X-LEJY1NOskX4" />
     <meta name="google-adsense-account" content="ca-pub-7079129901617673">
-    <meta name="description" content="Live statistics for Free Game Deals: active Discord servers, free games found, and the store with the most giveaways across Steam, Epic Games and GOG.">
+    <meta name="description" content="__META_DESCRIPTION__">
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
     <meta name="author" content="Kiliotsu &amp; Daith">
-    <link rel="canonical" href="__BASE_URL__/stats">
+    <link rel="canonical" href="__CANONICAL__">
+    __HREFLANG_HTML__
     <link rel="manifest" href="/site.webmanifest">
     <link rel="alternate" type="application/rss+xml" title="Free Game Deals — latest free games" href="/feed.xml">
 
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="Free Game Deals">
-    <meta property="og:title" content="Free Game Deals Statistics — Free Games Found &amp; Servers">
-    <meta property="og:description" content="See how many free PC games the Free Game Deals network has tracked and which store gives away the most.">
-    <meta property="og:url" content="__BASE_URL__/stats">
+    <meta property="og:title" content="__PAGE_TITLE__">
+    <meta property="og:description" content="__META_DESCRIPTION__">
+    <meta property="og:url" content="__CANONICAL__">
     <meta property="og:image" content="__BASE_URL__/og-image.jpg">
     <meta property="og:image:type" content="image/jpeg">
     <meta property="og:image:width" content="1200">
     <meta property="og:image:height" content="630">
     <meta property="og:image:alt" content="Free Game Deals statistics">
-    <meta property="og:locale" content="en_US">
+    <meta property="og:locale" content="__OG_LOCALE__">
+    __OG_LOCALE_ALTERNATES__
     <meta name="twitter:card" content="summary_large_image">
-    <meta name="twitter:title" content="Free Game Deals Statistics — Free Games Found &amp; Servers">
-    <meta name="twitter:description" content="See how many free PC games the Free Game Deals network has tracked and which store gives away the most.">
+    <meta name="twitter:title" content="__PAGE_TITLE__">
+    <meta name="twitter:description" content="__META_DESCRIPTION__">
     <meta name="twitter:image" content="__BASE_URL__/og-image.jpg">
     <meta name="twitter:image:alt" content="Free Game Deals statistics">
     <meta name="theme-color" content="#ff3da6">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.cloudflare.steamstatic.com">
+    <link rel="preconnect" href="https://cdn1.epicgames.com">
+    <link rel="preconnect" href="https://images.gog-statics.com">
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&family=Sofia+Sans+Extra+Condensed:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/css/style.css?v=20261113a">
+    <link rel="stylesheet" href="/css/style.css?v=20261113b">
     <link rel="stylesheet" href="/css/stats.css?v=20261113">
 
     <script defer src="https://cloud.umami.is/script.js" data-website-id="54e060b3-c121-47b0-917d-9ecfe4444320"></script>
@@ -52,7 +60,7 @@
           "name": "Free Game Deals Statistics",
           "description": "Live statistics for the Free Game Deals network: active servers, free games found and the top store.",
           "isPartOf": { "@id": "__BASE_URL__/#website" },
-          "inLanguage": "en"
+          "inLanguage": "__LANG__"
         },
         {
           "@type": "BreadcrumbList",
@@ -142,6 +150,8 @@
             <a href="https://github.com/Daith-42" target="_blank" rel="noopener noreferrer" class="credits-link" data-umami-event="click-github-daith">Daith</a>
         </p>
         <div class="footer-links">
+            <a href="/free-games-this-week" data-i18n="browseThisWeek">This week</a>
+            <span>|</span>
             <a href="/" data-i18n="homeLink" data-umami-event="click-home">Home</a>
             <span>|</span>
             <a href="https://ko-fi.com/kiliotsu" target="_blank" rel="noopener noreferrer" data-umami-event="click-kofi">Support on Ko-fi</a>

@@ -10,6 +10,7 @@ Free-game-deals is an automated ecosystem designed to detect paid games that tem
 * **Web Dashboard & Discord Auth:** A multilingual (EN, FR, ES, PT, DE, IT, RU) site built with Express/Node.js. Users can log in with Discord OAuth2 (`identify guilds`) to open a dashboard listing every server where they have **Manage Server** or **Administrator**, then change the bot language, the role to ping, the alert channel and the enabled stores. The dashboard also shows the bot's last scan, active games and errors, and the bot owner can launch a global scan. All settings are stored in SQLite and shared with the Discord bot.
 * **Modern Design:** Fully responsive, mobile-friendly dark theme with dynamic store badges and automatic timezone conversion for offer end dates. Uses privacy-respecting analytics via Umami.
 * **Statistics:** A `/stats` page with live counters, a per-store bar chart (history and active deals), and the top store.
+* **SEO:** Server-rendered language variants (`?lang=fr`, etc.), localized metadata and `hreflang`, store landing pages, a "free games this week" page, structured data (`ItemList`, `VideoGame`, `FAQPage`), an image sitemap, and expired deal pages kept accessible with a clear status and a link to current deals.
 * **Tested:** Node.js built-in tests cover sanitization, GOG filtering, rendering helpers and dashboard permission checks. GitHub Actions runs the test suite and a syntax check on every push/PR.
 * **Ad Ready:** Google AdSense support with a GDPR-friendly consent banner, the AdSense account verification meta tag on every page, optional manual ad units or Auto Ads, and an ad-blocker notice that never appears when ads are disabled or consent was rejected.
 * **Secure:** Deployed via an Nginx Reverse Proxy with HTTPS (SSL) encryption provided by Certbot, plus Helmet CSP, rate limiting, a SQLite session store, and sanitized store data.
@@ -74,12 +75,17 @@ Free-game-deals is an automated ecosystem designed to detect paid games that tem
 │   └── gog.js              # GOG.com scanner
 ├── test/                   # Node.js test suite
 ├── templates/
-│   └── deal.html           # Server-rendered SEO deal detail page
+│   ├── deal.html           # Server-rendered SEO deal detail page
+│   └── collection.html     # Store and "this week" landing pages
 └── static/                 # Frontend web files served by Express
     ├── index.html          # Main website interface
     ├── stats.html          # Global statistics page
     ├── dashboard.html      # Authenticated server dashboard
-    ├── favicon.jpg         # Bot's custom icon and website favicon
+    ├── favicon.ico         # Multi-size favicon
+    ├── favicon-32.png
+    ├── favicon-192.png
+    ├── favicon-512.png
+    ├── apple-touch-icon.png
     ├── og-image.jpg        # Social preview image (Open Graph / Twitter)
     ├── css/
     │   ├── style.css       # Main stylesheet

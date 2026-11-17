@@ -15,13 +15,26 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-const { get_dashboard_html, get_request_lang } = require('../lib/render');
+const {
+    get_dashboard_html,
+    get_request_lang,
+    set_lang_headers,
+    apply_page_meta,
+} = require('../lib/render');
 
 function register_dashboard_routes(app) {
     app.get('/dashboard', (req, res) => {
+        const lang = get_request_lang(req);
+        set_lang_headers(req, res, lang);
+        const html = apply_page_meta(get_dashboard_html(lang), {
+            lang,
+            path: '/dashboard',
+            title_key: 'dashboardPageTitle',
+            description_key: 'dashboardMetaDescription',
+        });
         res.set('Content-Type', 'text/html; charset=utf-8');
         res.set('Cache-Control', 'no-cache');
-        res.send(get_dashboard_html(get_request_lang(req)));
+        res.send(html);
     });
 
     app.get('/dashboard.html', (req, res) => {

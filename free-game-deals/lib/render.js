@@ -34,6 +34,7 @@ const INDEX_HTML_PATH = path.join(STATIC_DIR, 'index.html');
 const STATS_HTML_PATH = path.join(STATIC_DIR, 'stats.html');
 const DASHBOARD_HTML_PATH = path.join(STATIC_DIR, 'dashboard.html');
 const DEAL_TEMPLATE_PATH = path.join(TEMPLATES_DIR, 'deal.html');
+const COLLECTION_TEMPLATE_PATH = path.join(TEMPLATES_DIR, 'collection.html');
 
 function escape_xml(value) {
     return String(value)
@@ -136,7 +137,9 @@ function render_related_cards(rows, current_id, lang = 'en') {
             const date = format_date_text(row.date, lang) || clean_text(row.date, 32);
             return (
                 '<li>' +
-                `<a href="/deal/${encodeURIComponent(id)}">${escape_html(title)}</a>` +
+                `<a href="${escape_html(
+                    lang_url(`/deal/${encodeURIComponent(id)}`, lang)
+                )}">${escape_html(title)}</a>` +
                 `<span>${escape_html(store)}${date ? ` · ${escape_html(date)}` : ''}</span>` +
                 '</li>'
             );
@@ -150,7 +153,7 @@ function render_deal_page(row, related_rows, lang = 'en') {
     const title = clean_text(row.title, 200) || 'Free game';
     const store = clean_text(row.store, 32) || infer_store(link);
     const id = clean_text(row.id, 120);
-    const canonical = `${BASE_URL}/deal/${encodeURIComponent(id)}`;
+    const canonical = lang_url(`/deal/${encodeURIComponent(id)}`, lang);
     const date_obj = parse_deal_date(row.date);
     const date_text = date_obj
         ? format_date_text(date_obj, lang)
@@ -188,15 +191,27 @@ function render_deal_page(row, related_rows, lang = 'en') {
             .replace('{date}', date_text);
     const meta_description = clamp_text(description, 160);
     const page_title = clamp_text(
-        `${title} — ${active ? 'Free' : 'Was Free'} on ${store} | Free Game Deals`,
+        translate(active ? 'dealPageTitleActive' : 'dealPageTitleEnded', lang)
+            .replace('{title}', title)
+            .replace('{store}', store),
         90
     );
     const og_image = thumb || `${BASE_URL}/og-image.jpg`;
     const published_time = date_obj ? date_obj.toISOString() : new Date().toISOString();
     const offer_label = link
-        ? translate('offerOnStore', lang).replace('{store}', store)
+        ? translate(active ? 'offerOnStore' : 'offerOnStoreExpired', lang).replace(
+              '{store}',
+              store
+          )
         : 'Offer link unavailable';
     const link_attrs = link ? ' target="_blank" rel="noopener noreferrer"' : '';
+    const status_banner = active
+        ? ''
+        : `<div class="deal-status-banner deal-status-banner--expired">${escape_html(
+              translate('dealExpiredBanner', lang)
+          )} <a href="${escape_html(
+              lang_url('/', lang)
+          )}">${escape_html(translate('browseCurrentDeals', lang))}</a></div>`;
 
     const offer = {
         '@type': 'Offer',
@@ -232,20 +247,24 @@ function render_deal_page(row, related_rows, lang = 'en') {
                 url: canonical,
                 name: page_title,
                 description: meta_description,
-                inLanguage: 'en',
+                inLanguage: lang,
                 isPartOf: { '@id': `${BASE_URL}/#website` },
                 primaryImageOfPage: { '@type': 'ImageObject', url: og_image },
                 datePublished: published_time,
                 dateModified: published_time,
             },
             {
-                '@type': 'Product',
+                '@type': ['Product', 'VideoGame'],
                 '@id': `${canonical}#product`,
                 name: title,
                 url: canonical,
                 image: [og_image],
                 description: meta_description,
                 category: 'VideoGame',
+                applicationCategory: 'Game',
+                operatingSystem: 'Windows, macOS, Linux',
+                gamePlatform: 'PC',
+                inLanguage: lang,
                 sku: id,
                 brand: { '@type': 'Brand', name: store },
                 offers: offer,
@@ -256,7 +275,7 @@ function render_deal_page(row, related_rows, lang = 'en') {
                     {
                         '@type': 'ListItem',
                         position: 1,
-                        name: 'Home',
+                        name: translate('homeLink', lang),
                         item: `${BASE_URL}/`,
                     },
                     {
@@ -294,6 +313,11 @@ function render_deal_page(row, related_rows, lang = 'en') {
         __GAME_URL__: escape_html(link || '#'),
         __GAME_LINK_ATTRS__: link_attrs,
         __OFFER_LABEL__: escape_html(offer_label),
+        __STATUS_BANNER__: status_banner,
+        __HREFLANG_HTML__: hreflang_html(`/deal/${encodeURIComponent(id)}`),
+        __OG_LOCALE__: og_locale(lang),
+        __OG_LOCALE_ALTERNATES__: og_locale_alternates(lang),
+        __LANG__: lang,
         __RELATED_HTML__: render_related_cards(related_rows, id, lang),
         __JSON_LD__: json_ld,
     };
@@ -305,15 +329,15 @@ function render_deal_page(row, related_rows, lang = 'en') {
     return html;
 }
 
-function render_game_cards(rows, lang = 'en') {
+function render_game_cards(rows, lang = 'en', empty_key = 'scanning') {
     if (!rows || rows.length === 0) {
-        return `<p id="loading-text" data-i18n="scanning">${escape_html(
-            translate('scanning', lang)
+        return `<p id="loading-text" data-i18n="${empty_key}">${escape_html(
+            translate(empty_key, lang)
         )}</p>`;
     }
 
     return rows
-        .map((row) => {
+        .map((row, index) => {
             const link = safe_link(row.link);
             const thumb = safe_image(row.thumb) || '/placeholder-game.jpg';
             const title = clean_text(row.title, 300) || 'Free game';
@@ -346,7 +370,9 @@ function render_game_cards(rows, lang = 'en') {
                 : '';
             const target = link ? ' target="_blank" rel="noopener noreferrer"' : '';
             const deal_id = clean_text(row.id, 120);
-            const deal_path = deal_id ? `/deal/${encodeURIComponent(deal_id)}` : '#';
+            const deal_path = deal_id
+                ? lang_url(`/deal/${encodeURIComponent(deal_id)}`, lang)
+                : '#';
             const button_key =
                 store === 'Epic Games'
                     ? 'viewEpic'
@@ -371,7 +397,9 @@ function render_game_cards(rows, lang = 'en') {
                 '<div class="img-wrapper">' +
                 `<img src="${escape_html(thumb)}" alt="${escape_html(
                     `${title} — free game cover`
-                )}" loading="lazy" decoding="async" width="480" height="160" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/placeholder-game.jpg'">` +
+                )}" loading="${index === 0 ? 'eager' : 'lazy'}" fetchpriority="${
+                    index === 0 ? 'high' : 'auto'
+                }" decoding="async" width="480" height="160" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/placeholder-game.jpg'">` +
                 badge +
                 '</div>' +
                 '<div class="info">' +
@@ -412,6 +440,9 @@ function fill_i18n(html, lang = 'en') {
 }
 
 function get_request_lang(req) {
+    const query_lang = String(req?.query?.lang || '').toLowerCase();
+    if (lang_data[query_lang]) return query_lang;
+
     const cookies = String(req?.headers?.cookie || '');
     const match = cookies.match(/(?:^|;\s*)fgd_lang=([a-z]{2})(?:;|$)/);
     const cookie_lang = match && match[1];
@@ -424,6 +455,266 @@ function get_request_lang(req) {
     }
 
     return 'en';
+}
+
+const LANGUAGES = ['en', 'fr', 'es', 'pt', 'de', 'it', 'ru'];
+const OG_LOCALES = {
+    en: 'en_US',
+    fr: 'fr_FR',
+    es: 'es_ES',
+    pt: 'pt_PT',
+    de: 'de_DE',
+    it: 'it_IT',
+    ru: 'ru_RU',
+};
+
+function og_locale(lang) {
+    return OG_LOCALES[lang] || OG_LOCALES.en;
+}
+
+function og_locale_alternates(lang) {
+    return LANGUAGES.filter((code) => code !== lang)
+        .map(
+            (code) =>
+                `<meta property="og:locale:alternate" content="${og_locale(code)}">`
+        )
+        .join('\n    ');
+}
+
+function lang_url(path, lang) {
+    const normalized = path.startsWith('/') ? path : `/${path}`;
+    const base = `${BASE_URL}${normalized}`;
+    if (lang === 'en') return base;
+    return `${base}${base.includes('?') ? '&' : '?'}lang=${lang}`;
+}
+
+function hreflang_html(path) {
+    const links = LANGUAGES.map(
+        (code) =>
+            `<link rel="alternate" hreflang="${code}" href="${escape_html(
+                lang_url(path, code)
+            )}">`
+    );
+    links.push(
+        `<link rel="alternate" hreflang="x-default" href="${escape_html(
+            lang_url(path, 'en')
+        )}">`
+    );
+    return links.join('\n    ');
+}
+
+function set_lang_headers(req, res, lang) {
+    res.set('Content-Language', lang);
+    res.set('Vary', 'Accept-Language, Cookie');
+
+    const has_cookie = /(?:^|;\s*)fgd_lang=/.test(String(req.headers.cookie || ''));
+    if (!has_cookie || req.query?.lang) {
+        res.cookie('fgd_lang', lang, {
+            path: '/',
+            maxAge: 365 * 24 * 60 * 60 * 1000,
+            sameSite: 'lax',
+        });
+    }
+}
+
+function faq_main_entity(lang) {
+    const translations = lang_data[lang] || lang_data.en || {};
+    const questions = [];
+
+    for (let index = 1; index <= 3; index++) {
+        const name = translations[`faq${index}Q`] || lang_data.en[`faq${index}Q`];
+        const answer = translations[`faq${index}A`] || lang_data.en[`faq${index}A`];
+        if (!name || !answer) continue;
+        questions.push({
+            '@type': 'Question',
+            name: clean_description(name, 300),
+            acceptedAnswer: {
+                '@type': 'Answer',
+                text: clean_description(answer, 1000),
+            },
+        });
+    }
+
+    return JSON.stringify(questions).replace(/</g, '\\u003c');
+}
+
+function render_item_list_json_ld(rows, lang = 'en') {
+    return JSON.stringify(item_list_object(rows, lang)).replace(/</g, '\\u003c');
+}
+
+function item_list_object(rows, lang = 'en') {
+    const items = (rows || []).map((row, index) => {
+        const id = clean_text(row.id, 120);
+        return {
+            '@type': 'ListItem',
+            position: index + 1,
+            name: clean_text(row.title, 300) || 'Free game',
+            url: id ? lang_url(`/deal/${encodeURIComponent(id)}`, lang) : BASE_URL,
+        };
+    });
+
+    return {
+        '@type': 'ItemList',
+        numberOfItems: items.length,
+        itemListElement: items,
+    };
+}
+
+function render_store_links(lang, current_path) {
+    const links = [
+        { path: '/free-games/steam', key: 'browseSteam', label: 'Steam' },
+        { path: '/free-games/epic-games', key: 'browseEpic', label: 'Epic Games' },
+        { path: '/free-games/gog', key: 'browseGog', label: 'GOG' },
+        { path: '/free-games-this-week', key: 'browseThisWeek', label: 'This week' },
+    ];
+
+    return links
+        .map((link) => {
+            const translated = translate(link.key, lang);
+            const label = translated === link.key ? link.label : translated;
+            const current = link.path === current_path ? ' aria-current="page"' : '';
+            return `<a class="store-link" href="${escape_html(
+                lang_url(link.path, lang)
+            )}"${current}>${escape_html(label)}</a>`;
+        })
+        .join('');
+}
+
+function render_store_faq(lang) {
+    const title = translate('storePageFaqTitle', lang);
+    const questions = [];
+
+    for (let index = 1; index <= 3; index++) {
+        const question = translate(`storePageFaq${index}Q`, lang);
+        const answer = translate(`storePageFaq${index}A`, lang);
+        if (!question || question.startsWith('storePageFaq')) continue;
+        if (!answer || answer.startsWith('storePageFaq')) continue;
+        questions.push(
+            `<div class="faq-item"><h3>${escape_html(question)}</h3><p>${escape_html(
+                answer
+            )}</p></div>`
+        );
+    }
+
+    if (questions.length === 0) return '';
+    return `<h2 class="section-title">${escape_html(
+        title
+    )}</h2><div class="faq-grid">${questions.join('')}</div>`;
+}
+
+function render_collection_json_ld({ lang, path, title, description, heading, rows }) {
+    const canonical = lang_url(path, lang);
+    const faq = [];
+
+    for (let index = 1; index <= 3; index++) {
+        const question = translate(`storePageFaq${index}Q`, lang);
+        const answer = translate(`storePageFaq${index}A`, lang);
+        if (!question || question.startsWith('storePageFaq')) continue;
+        if (!answer || answer.startsWith('storePageFaq')) continue;
+        faq.push({
+            '@type': 'Question',
+            name: clean_description(question, 300),
+            acceptedAnswer: {
+                '@type': 'Answer',
+                text: clean_description(answer, 1000),
+            },
+        });
+    }
+
+    const graph = [
+        {
+            '@type': 'CollectionPage',
+            '@id': `${canonical}#webpage`,
+            url: canonical,
+            name: title,
+            description,
+            inLanguage: lang,
+            isPartOf: { '@id': `${BASE_URL}/#website` },
+            mainEntity: item_list_object(rows, lang),
+        },
+        {
+            '@type': 'BreadcrumbList',
+            itemListElement: [
+                {
+                    '@type': 'ListItem',
+                    position: 1,
+                    name: translate('homeLink', lang),
+                    item: lang_url('/', lang),
+                },
+                {
+                    '@type': 'ListItem',
+                    position: 2,
+                    name: heading,
+                    item: canonical,
+                },
+            ],
+        },
+    ];
+
+    if (faq.length > 0) {
+        graph.push({ '@type': 'FAQPage', mainEntity: faq });
+    }
+
+    return JSON.stringify({
+        '@context': 'https://schema.org',
+        '@graph': graph,
+    }).replace(/</g, '\\u003c');
+}
+
+function render_collection_page({
+    lang = 'en',
+    path,
+    title_key,
+    description_key,
+    heading_key,
+    intro_key,
+    rows = [],
+}) {
+    const title = translate(title_key, lang);
+    const description = translate(description_key, lang);
+    const heading = translate(heading_key, lang);
+    const intro = translate(intro_key, lang);
+    const json_ld = render_collection_json_ld({
+        lang,
+        path,
+        title,
+        description,
+        heading,
+        rows,
+    });
+
+    let html = get_collection_template(lang)
+        .replace(/__HEADING__/g, escape_html(heading))
+        .replace('__INTRO__', escape_html(intro))
+        .replace('__STORE_LINKS__', render_store_links(lang, path))
+        .replace('__GAMES_HTML__', render_game_cards(rows, lang, 'collectionEmpty'))
+        .replace('__FAQ_HTML__', render_store_faq(lang))
+        .replace('__JSON_LD__', json_ld);
+
+    return apply_page_meta(html, {
+        lang,
+        path,
+        title_key,
+        description_key,
+    });
+}
+
+function apply_page_meta(html, { lang, path, title_key, description_key }) {
+    const translations = lang_data[lang] || lang_data.en || {};
+    const title = translations[title_key] || lang_data.en[title_key] || '';
+    const description =
+        translations[description_key] || lang_data.en[description_key] || '';
+
+    return html
+        .replace(/<html lang="[^"]*"/, `<html lang="${lang}"`)
+        .replace(/__PAGE_TITLE__/g, escape_html(title))
+        .replace(/__META_DESCRIPTION__/g, escape_html(description))
+        .replace(/__CANONICAL__/g, escape_html(lang_url(path, lang)))
+        .replace(/__OG_LOCALE__/g, og_locale(lang))
+        .replace(/__OG_LOCALE_ALTERNATES__/g, og_locale_alternates(lang))
+        .replace(/__HREFLANG_HTML__/g, hreflang_html(path))
+        .replace(/__LANG__/g, lang)
+        .replace(/__FAQ_MAIN_ENTITY__/g, faq_main_entity(lang));
 }
 
 const template_cache = new Map();
@@ -446,8 +737,10 @@ function get_index_template(lang = 'en') {
     return load_template(INDEX_HTML_PATH, lang);
 }
 
-function get_index_html(games_html, lang = 'en') {
-    return get_index_template(lang).replace('__GAMES_HTML__', games_html);
+function get_index_html(games_html, lang = 'en', rows = []) {
+    return get_index_template(lang)
+        .replace('__GAMES_HTML__', games_html)
+        .replace('__ITEM_LIST_JSON_LD__', render_item_list_json_ld(rows, lang));
 }
 
 function get_stats_html(lang = 'en') {
@@ -460,6 +753,10 @@ function get_dashboard_html(lang = 'en') {
 
 function get_deal_template(lang = 'en') {
     return load_template(DEAL_TEMPLATE_PATH, lang);
+}
+
+function get_collection_template(lang = 'en') {
+    return load_template(COLLECTION_TEMPLATE_PATH, lang);
 }
 
 module.exports = {
@@ -476,6 +773,15 @@ module.exports = {
     render_game_cards,
     fill_i18n,
     get_request_lang,
+    set_lang_headers,
+    lang_url,
+    hreflang_html,
+    og_locale,
+    og_locale_alternates,
+    apply_page_meta,
+    render_item_list_json_ld,
+    render_collection_page,
+    LANGUAGES,
     get_index_html,
     get_stats_html,
     get_dashboard_html,

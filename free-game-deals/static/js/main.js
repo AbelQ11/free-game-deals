@@ -34,6 +34,11 @@ try {
     // localStorage can be unavailable in private browsing.
 }
 set_lang_cookie(current_lang);
+
+function with_lang(path) {
+    return current_lang === 'en' ? path : `${path}${path.includes('?') ? '&' : '?'}lang=${current_lang}`;
+}
+
 let games_data = [];
 
 const STORE_HOSTS = ['steampowered.com', 'epicgames.com', 'gog.com'];
@@ -277,7 +282,7 @@ function render_games() {
 
         const deal_path =
             game.id && /^[A-Za-z0-9_-]{1,120}$/.test(String(game.id))
-                ? `/deal/${encodeURIComponent(String(game.id))}`
+                ? with_lang(`/deal/${encodeURIComponent(String(game.id))}`)
                 : null;
         if (deal_path) {
             const overlay = document.createElement('a');

@@ -1347,3 +1347,77 @@ footer {
     position: relative;
     z-index: 2;
 }
+
+/* Store landing pages */
+.store-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 24px;
+}
+
+.store-link {
+    padding: 7px 12px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    color: var(--text-muted);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: border-color 0.2s, color 0.2s, background-color 0.2s;
+}
+
+.store-link:hover,
+.store-link[aria-current='page'] {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: var(--surface-2);
+}
+
+.collection-header {
+    padding-top: 8px;
+    margin-bottom: 24px;
+}
+
+.collection-header h1 {
+    font: 800 clamp(2rem, 5vw, 3.8rem) var(--font-display);
+    line-height: 1;
+    margin-bottom: 14px;
+}
+
+.collection-header .subtitle {
+    max-width: 820px;
+}
+
+.collection-faq {
+    margin-top: 48px;
+}
+
+.collection-faq .section {
+    padding-top: 0;
+}
+
+.collection-faq .faq-grid {
+    margin-top: 20px;
+}
+
+/* Expired deal banner */
+.deal-status-banner {
+    margin: 0 0 20px;
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.deal-status-banner--expired {
+    background: rgba(255, 95, 95, 0.12);
+    border: 1px solid rgba(255, 95, 95, 0.4);
+    color: #ffb3b3;
+}
+
+.deal-status-banner a {
+    color: var(--accent);
+    font-weight: 600;
+}
