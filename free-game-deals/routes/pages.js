@@ -60,7 +60,7 @@ async function send_not_found(req, res) {
 function register_page_routes(app, { db, run_query, run_get }) {
     const sitemap_limiter = rateLimit({
         windowMs: 15 * 60 * 1000,
-        limit: 60,
+        limit: 180,
         standardHeaders: 'draft-8',
         legacyHeaders: false,
     });

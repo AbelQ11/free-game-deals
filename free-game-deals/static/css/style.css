@@ -174,19 +174,26 @@ nav {
 }
 
 .logo-mark {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 21px;
+    height: 21px;
+    color: var(--accent);
+}
+
+.logo-mark svg {
     display: block;
-    width: 26px;
-    height: 26px;
-    border: 1px solid var(--border-strong);
-    border-radius: 6px;
-    background: var(--surface);
+    width: 100%;
+    height: 100%;
 }
 
 .logo {
     margin: 0;
     color: var(--text);
-    font: 700 17px/1 var(--font-body);
-    letter-spacing: -0.02em;
+    font: 600 16px/1 var(--font-body);
+    letter-spacing: -0.015em;
     text-transform: none;
     white-space: nowrap;
 }
@@ -920,8 +927,21 @@ footer {
 }
 
 /* Ad blocker notice */
+.adblock-modal {
+    inset: auto 20px 20px auto;
+    width: min(420px, calc(100% - 32px));
+    z-index: 4000;
+    background: transparent;
+    backdrop-filter: none;
+    overflow: visible;
+}
+
 .adblock-modal .modal-content {
-    max-width: 520px;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 24px;
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
 }
 
 .adblock-text {
@@ -1626,8 +1646,8 @@ footer {
     }
 
     .logo-mark {
-        width: 24px;
-        height: 24px;
+        width: 20px;
+        height: 20px;
     }
 
     .nav-primary {

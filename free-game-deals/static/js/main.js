@@ -108,7 +108,7 @@ window.close_modal = function () {
     const modal = document.getElementById('legalModal');
     if (modal) {
         modal.style.display = 'none';
-        document.body.style.overflow = 'auto';
+        document.body.style.removeProperty('overflow');
     }
 };
 

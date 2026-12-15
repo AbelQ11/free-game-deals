@@ -145,11 +145,15 @@ app.use(
 app.use(express.json({ limit: '16kb' }));
 app.use(express.urlencoded({ extended: false, limit: '16kb' }));
 
+// Public read endpoints are loaded on every page view. Keep a generous but
+// still abusive-request-resistant limit per IP, with a much stricter one for
+// authentication attempts.
 const api_limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    limit: 300,
+    limit: 1000,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
+    skip: (req) => req.method === 'OPTIONS',
     message: { error: 'Too many requests. Please try again later.' },
 });
 

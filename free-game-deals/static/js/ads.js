@@ -90,7 +90,6 @@
         modal.hidden = false;
         modal.style.display = 'block';
         modal.setAttribute('aria-hidden', 'false');
-        document.body.style.overflow = 'hidden';
 
         const button = document.getElementById('adblock-continue');
         if (button) button.focus();
@@ -103,7 +102,6 @@
         modal.hidden = true;
         modal.style.display = 'none';
         modal.setAttribute('aria-hidden', 'true');
-        document.body.style.overflow = '';
     }
 
     function detect_adblock() {

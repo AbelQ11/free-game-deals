@@ -36,7 +36,7 @@ function close_modal() {
     const modal = document.getElementById('legalModal');
     if (!modal) return;
     modal.style.display = 'none';
-    document.body.style.overflow = 'auto';
+    document.body.style.removeProperty('overflow');
 }
 
 function avatar_url(user) {
@@ -55,8 +55,7 @@ function build_stats_nav() {
     const nav = document.getElementById('user-nav');
     if (!nav) return;
 
-    const login = nav.querySelector('.auth-login');
-    if (login) login.remove();
+    nav.replaceChildren();
 
     const dashboard = document.createElement('a');
     dashboard.href = '/dashboard';
@@ -325,6 +324,5 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 window.addEventListener('fgd:language', () => {
-    check_user_login();
     fetch_stats();
 });
