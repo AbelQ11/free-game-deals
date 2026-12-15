@@ -35,6 +35,12 @@ const STATS_HTML_PATH = path.join(STATIC_DIR, 'stats.html');
 const DASHBOARD_HTML_PATH = path.join(STATIC_DIR, 'dashboard.html');
 const DEAL_TEMPLATE_PATH = path.join(TEMPLATES_DIR, 'deal.html');
 const COLLECTION_TEMPLATE_PATH = path.join(TEMPLATES_DIR, 'collection.html');
+const NOT_FOUND_TEMPLATE_PATH = path.join(TEMPLATES_DIR, '404.html');
+
+const DEAL_TYPE_FALLBACK_KEYS = {
+    discount: 'dealTypeDiscount',
+    free_weekend: 'dealTypeFreeWeekend',
+};
 
 function escape_xml(value) {
     return String(value)
@@ -52,6 +58,15 @@ function escape_html(value) {
         .replace(/>/g, '&gt;')
         .replace(/"/g, '&quot;')
         .replace(/'/g, '&#39;');
+}
+
+function serialize_json_ld(value) {
+    return JSON.stringify(value)
+        .replace(/</g, '\\u003c')
+        .replace(/>/g, '\\u003e')
+        .replace(/&/g, '\\u0026')
+        .replace(/\u2028/g, '\\u2028')
+        .replace(/\u2029/g, '\\u2029');
 }
 
 function store_badge_html(host) {
@@ -120,6 +135,19 @@ function translate(key, lang) {
     return translations[key] ?? lang_data.en?.[key] ?? key;
 }
 
+function deal_type_fallback_key(row) {
+    const deal_type = String(row && row.deal_type ? row.deal_type : '')
+        .trim()
+        .toLowerCase();
+    return DEAL_TYPE_FALLBACK_KEYS[deal_type] || '';
+}
+
+function deal_type_fallback_label(row, lang = 'en') {
+    const key = deal_type_fallback_key(row);
+    if (!key) return '';
+    return translate(key, lang);
+}
+
 function deal_is_active(row) {
     if (!row || !row.end_date || row.end_date === 'null') return true;
     const end = Number(row.end_date);
@@ -182,6 +210,13 @@ function render_deal_page(row, related_rows, lang = 'en') {
     const subtitle = translate(subtitle_key, lang)
         .replace('{date}', date_text)
         .replace('{end}', end_date_text);
+    const fallback_key = deal_type_fallback_key(row);
+    const fallback_label = deal_type_fallback_label(row, lang);
+    const deal_type_label_html = fallback_label
+        ? `<span class="deal-type-fallback" data-i18n="${escape_html(
+              fallback_key
+          )}">${escape_html(fallback_label)}</span>`
+        : '';
     const game_description = clean_description(row.description, 1200);
     const description =
         game_description ||
@@ -189,6 +224,7 @@ function render_deal_page(row, related_rows, lang = 'en') {
             .replace('{title}', title)
             .replace('{store}', store)
             .replace('{date}', date_text);
+    const structured_description = clamp_text(game_description || description, 1000);
     const meta_description = clamp_text(description, 160);
     const page_title = clamp_text(
         translate(active ? 'dealPageTitleActive' : 'dealPageTitleEnded', lang)
@@ -226,7 +262,7 @@ function render_deal_page(row, related_rows, lang = 'en') {
     }
     offer.seller = { '@type': 'Organization', name: store };
 
-    const json_ld = JSON.stringify({
+    const json_ld = serialize_json_ld({
         '@context': 'https://schema.org',
         '@graph': [
             {
@@ -246,7 +282,7 @@ function render_deal_page(row, related_rows, lang = 'en') {
                 '@id': `${canonical}#webpage`,
                 url: canonical,
                 name: page_title,
-                description: meta_description,
+                description: structured_description,
                 inLanguage: lang,
                 isPartOf: { '@id': `${BASE_URL}/#website` },
                 primaryImageOfPage: { '@type': 'ImageObject', url: og_image },
@@ -259,7 +295,7 @@ function render_deal_page(row, related_rows, lang = 'en') {
                 name: title,
                 url: canonical,
                 image: [og_image],
-                description: meta_description,
+                description: structured_description,
                 category: 'VideoGame',
                 applicationCategory: 'Game',
                 operatingSystem: 'Windows, macOS, Linux',
@@ -287,7 +323,7 @@ function render_deal_page(row, related_rows, lang = 'en') {
                 ],
             },
         ],
-    }).replace(/</g, '\\u003c');
+    });
 
     const replacements = {
         __PAGE_TITLE__: escape_html(page_title),
@@ -314,6 +350,7 @@ function render_deal_page(row, related_rows, lang = 'en') {
         __GAME_LINK_ATTRS__: link_attrs,
         __OFFER_LABEL__: escape_html(offer_label),
         __STATUS_BANNER__: status_banner,
+        __DEAL_TYPE_LABEL_HTML__: deal_type_label_html,
         __HREFLANG_HTML__: hreflang_html(`/deal/${encodeURIComponent(id)}`),
         __OG_LOCALE__: og_locale(lang),
         __OG_LOCALE_ALTERNATES__: og_locale_alternates(lang),
@@ -329,7 +366,7 @@ function render_deal_page(row, related_rows, lang = 'en') {
     return html;
 }
 
-function render_game_cards(rows, lang = 'en', empty_key = 'scanning') {
+function render_game_cards(rows, lang = 'en', empty_key = 'scanning', options = {}) {
     if (!rows || rows.length === 0) {
         return `<p id="loading-text" data-i18n="${empty_key}">${escape_html(
             translate(empty_key, lang)
@@ -368,6 +405,14 @@ function render_game_cards(rows, lang = 'en', empty_key = 'scanning') {
                       format_unix_text(row.end_date, lang)
                   )}</span></span>`
                 : '';
+            const fallback_key = deal_type_fallback_key(row);
+            const fallback_label = deal_type_fallback_label(row, lang);
+            const archive = Boolean(options && options.archive);
+            const archive_badge = archive
+                ? `<span class="archive-badge" data-i18n="archivePastBadge">${escape_html(
+                      translate('archivePastBadge', lang)
+                  )}</span>`
+                : '';
             const target = link ? ' target="_blank" rel="noopener noreferrer"' : '';
             const deal_id = clean_text(row.id, 120);
             const deal_path = deal_id
@@ -392,7 +437,7 @@ function render_game_cards(rows, lang = 'en', empty_key = 'scanning') {
                 : '';
 
             return (
-                '<article class="card">' +
+                `<article class="card${archive ? ' card--archive' : ''}">` +
                 overlay +
                 '<div class="img-wrapper">' +
                 `<img src="${escape_html(thumb)}" alt="${escape_html(
@@ -401,6 +446,7 @@ function render_game_cards(rows, lang = 'en', empty_key = 'scanning') {
                     index === 0 ? 'high' : 'auto'
                 }" decoding="async" width="480" height="160" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/placeholder-game.jpg'">` +
                 badge +
+                archive_badge +
                 '</div>' +
                 '<div class="info">' +
                 `<h3>${escape_html(title)}</h3>` +
@@ -408,6 +454,11 @@ function render_game_cards(rows, lang = 'en', empty_key = 'scanning') {
                     ? `<p class="card-description">${escape_html(description)}</p>`
                     : '') +
                 `<span class="date">${escape_html(date)}</span>` +
+                (fallback_label
+                    ? `<span class="deal-type-fallback" data-i18n="${escape_html(
+                          fallback_key
+                      )}">${escape_html(fallback_label)}</span>`
+                    : '') +
                 end_date +
                 `<a href="${escape_html(link || '#')}"${target} class="btn-card" data-i18n="${button_key}">${escape_html(
                     button_label
@@ -417,6 +468,74 @@ function render_game_cards(rows, lang = 'en', empty_key = 'scanning') {
             );
         })
         .join('');
+}
+
+function render_ending_soon_section(rows, lang = 'en') {
+    const list = Array.isArray(rows) ? rows : [];
+    const heading = translate('endingSoonTitle', lang);
+    const subtitle = translate('endingSoonSubtitle', lang);
+    const view_all = translate('endingSoonViewAll', lang);
+    const empty = translate('endingSoonEmpty', lang);
+    const body =
+        list.length > 0
+            ? `<div class="grid ending-soon-grid">${render_game_cards(list, lang)}</div>`
+            : `<p class="ending-soon-empty" data-i18n="endingSoonEmpty">${escape_html(
+                  empty
+              )}</p>`;
+
+    return (
+        '<section class="container ending-soon" aria-labelledby="ending-soon-title">' +
+        '<div class="section-header-row">' +
+        '<div>' +
+        `<h2 id="ending-soon-title" class="section-title" data-i18n="endingSoonTitle">${escape_html(
+            heading
+        )}</h2>` +
+        `<p class="subtitle" data-i18n="endingSoonSubtitle">${escape_html(subtitle)}</p>` +
+        '</div>' +
+        `<a class="btn btn-outline" href="${escape_html(
+            lang_url('/free-games/ending-soon', lang)
+        )}" data-i18n="endingSoonViewAll">${escape_html(view_all)}</a>` +
+        '</div>' +
+        body +
+        '</section>'
+    );
+}
+
+function render_pagination({ page, total_pages, path_base, lang = 'en' }) {
+    if (!Number.isFinite(page) || !Number.isFinite(total_pages) || total_pages <= 1) {
+        return '';
+    }
+
+    const page_path = (value) => (value <= 1 ? path_base : `${path_base}?page=${value}`);
+    const previous =
+        page > 1
+            ? `<a class="btn btn-outline pagination-prev" rel="prev" href="${escape_html(
+                  lang_url(page_path(page - 1), lang)
+              )}" data-i18n="archivePrevious">${escape_html(
+                  translate('archivePrevious', lang)
+              )}</a>`
+            : '<span class="pagination-spacer" aria-hidden="true"></span>';
+    const next =
+        page < total_pages
+            ? `<a class="btn btn-outline pagination-next" rel="next" href="${escape_html(
+                  lang_url(page_path(page + 1), lang)
+              )}" data-i18n="archiveNext">${escape_html(
+                  translate('archiveNext', lang)
+              )}</a>`
+            : '<span class="pagination-spacer" aria-hidden="true"></span>';
+    const indicator = translate('archivePageIndicator', lang)
+        .replace('{page}', String(page))
+        .replace('{total}', String(total_pages));
+
+    return (
+        `<nav class="pagination" aria-label="${escape_html(
+            translate('archiveLandingTitle', lang)
+        )}">` +
+        previous +
+        `<span class="pagination-info">${escape_html(indicator)}</span>` +
+        next +
+        '</nav>'
+    );
 }
 
 // The public base URL is configurable through BASE_URL, so inject it into the
@@ -535,11 +654,11 @@ function faq_main_entity(lang) {
         });
     }
 
-    return JSON.stringify(questions).replace(/</g, '\\u003c');
+    return serialize_json_ld(questions);
 }
 
 function render_item_list_json_ld(rows, lang = 'en') {
-    return JSON.stringify(item_list_object(rows, lang)).replace(/</g, '\\u003c');
+    return serialize_json_ld(item_list_object(rows, lang));
 }
 
 function item_list_object(rows, lang = 'en') {
@@ -566,6 +685,11 @@ function render_store_links(lang, current_path) {
         { path: '/free-games/epic-games', key: 'browseEpic', label: 'Epic Games' },
         { path: '/free-games/gog', key: 'browseGog', label: 'GOG' },
         { path: '/free-games-this-week', key: 'browseThisWeek', label: 'This week' },
+        {
+            path: '/free-games/ending-soon',
+            key: 'endingSoonTitle',
+            label: 'Ending soon',
+        },
     ];
 
     return links
@@ -655,10 +779,10 @@ function render_collection_json_ld({ lang, path, title, description, heading, ro
         graph.push({ '@type': 'FAQPage', mainEntity: faq });
     }
 
-    return JSON.stringify({
+    return serialize_json_ld({
         '@context': 'https://schema.org',
         '@graph': graph,
-    }).replace(/</g, '\\u003c');
+    });
 }
 
 function render_collection_page({
@@ -669,6 +793,8 @@ function render_collection_page({
     heading_key,
     intro_key,
     rows = [],
+    archive = false,
+    pagination = null,
 }) {
     const title = translate(title_key, lang);
     const description = translate(description_key, lang);
@@ -682,12 +808,31 @@ function render_collection_page({
         heading,
         rows,
     });
+    const archive_banner = archive
+        ? `<div class="deal-status-banner archive-banner" role="note" data-i18n="archiveBanner">${escape_html(
+              translate('archiveBanner', lang)
+          )}</div>`
+        : '';
+    const pagination_html = pagination
+        ? render_pagination({ ...pagination, lang })
+        : '';
 
     let html = get_collection_template(lang)
         .replace(/__HEADING__/g, escape_html(heading))
         .replace('__INTRO__', escape_html(intro))
+        .replace('__ARCHIVE_BANNER__', archive_banner)
+        .replace('__GRID_CLASS__', archive ? 'archive-grid' : '')
         .replace('__STORE_LINKS__', render_store_links(lang, path))
-        .replace('__GAMES_HTML__', render_game_cards(rows, lang, 'collectionEmpty'))
+        .replace(
+            '__GAMES_HTML__',
+            render_game_cards(
+                rows,
+                lang,
+                archive ? 'archiveEmpty' : 'collectionEmpty',
+                { archive }
+            )
+        )
+        .replace('__PAGINATION_HTML__', pagination_html)
         .replace('__FAQ_HTML__', render_store_faq(lang))
         .replace('__JSON_LD__', json_ld);
 
@@ -697,6 +842,16 @@ function render_collection_page({
         title_key,
         description_key,
     });
+}
+
+function render_not_found_page(lang = 'en', joke = '') {
+    const fallback = translate('notFoundJokeFallback', lang);
+    const joke_text = String(joke || fallback).trim() || fallback;
+    const html = get_not_found_template(lang)
+        .replace(/__JOKE_TEXT__/g, escape_html(joke_text))
+        .replace(/<html lang="[^"]*"/, `<html lang="${lang}"`);
+
+    return html;
 }
 
 function apply_page_meta(html, { lang, path, title_key, description_key }) {
@@ -737,8 +892,9 @@ function get_index_template(lang = 'en') {
     return load_template(INDEX_HTML_PATH, lang);
 }
 
-function get_index_html(games_html, lang = 'en', rows = []) {
+function get_index_html(games_html, lang = 'en', rows = [], ending_soon_html = '') {
     return get_index_template(lang)
+        .replace('__ENDING_SOON_SECTION__', ending_soon_html)
         .replace('__GAMES_HTML__', games_html)
         .replace('__ITEM_LIST_JSON_LD__', render_item_list_json_ld(rows, lang));
 }
@@ -759,6 +915,10 @@ function get_collection_template(lang = 'en') {
     return load_template(COLLECTION_TEMPLATE_PATH, lang);
 }
 
+function get_not_found_template(lang = 'en') {
+    return load_template(NOT_FOUND_TEMPLATE_PATH, lang);
+}
+
 module.exports = {
     escape_xml,
     escape_html,
@@ -767,10 +927,15 @@ module.exports = {
     format_date_text,
     format_unix_text,
     clamp_text,
+    deal_type_fallback_key,
+    deal_type_fallback_label,
     deal_is_active,
     render_related_cards,
     render_deal_page,
     render_game_cards,
+    render_ending_soon_section,
+    render_pagination,
+    render_not_found_page,
     fill_i18n,
     get_request_lang,
     set_lang_headers,
@@ -786,4 +951,5 @@ module.exports = {
     get_stats_html,
     get_dashboard_html,
     get_deal_template,
+    get_not_found_template,
 };

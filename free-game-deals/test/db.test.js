@@ -17,6 +17,14 @@ test('ensure_schema creates the dashboard tables and columns', async () => {
             await run_query(db, 'PRAGMA table_info(guild_settings)')
         ).map((column) => column.name);
         assert.ok(settings_columns.includes('channel_id'));
+        for (const role_column of ['steam_role', 'epic_role', 'gog_role']) {
+            assert.ok(settings_columns.includes(role_column));
+        }
+
+        const deal_columns = (
+            await run_query(db, 'PRAGMA table_info(sent_deals)')
+        ).map((column) => column.name);
+        assert.ok(deal_columns.includes('deal_type'));
 
         const guild_columns = (await run_query(db, 'PRAGMA table_info(guilds)')).map(
             (column) => column.name
@@ -26,7 +34,7 @@ test('ensure_schema creates the dashboard tables and columns', async () => {
         const tables = (
             await run_query(db, "SELECT name FROM sqlite_master WHERE type = 'table'")
         ).map((table) => table.name);
-        assert.ok(tables.includes('scan_requests'));
+        assert.ok(!tables.includes('scan_requests'));
     } finally {
         await new Promise((resolve) => db.close(resolve));
         for (const suffix of ['', '-wal', '-shm']) {

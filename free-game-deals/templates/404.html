@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
     <title data-i18n="notFoundPageTitle">Page not found — Free Game Deals</title>
     <meta charset="utf-8">
@@ -11,19 +11,22 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <meta name="google-adsense-account" content="ca-pub-7079129901617673">
     <meta name="robots" content="noindex, follow">
-    <link rel="stylesheet" href="/css/style.css?v=20261113b">
+    <meta name="theme-color" content="#ff3da6">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&family=Sofia+Sans+Extra+Condensed:wght@400;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/css/style.css?v=20261215a">
 </head>
 <body>
-<nav aria-label="Main">
+<div id="ambient-bg"></div>
+
+<nav>
     <div class="container nav-inner">
-        <a href="/" class="logo">Free Game Deals</a>
-        <div class="nav-items">
+        <a href="/" class="logo-link"><p class="logo">Free Game Deals</p></a>
+        <div class="nav-items" id="user-nav">
             <a href="/" class="nav-link" data-i18n="homeLink">Home</a>
+            <a href="/free-games/ending-soon" class="nav-link" data-i18n="endingSoonTitle">Ending soon</a>
             <a href="/stats" class="nav-link" data-i18n="statsLink">Stats</a>
-            <a href="https://free-game-deals.kiliotsu.eu/" class="btn btn-light">Free Game Deals</a>
         </div>
     </div>
 </nav>
@@ -32,13 +35,20 @@
     <div>
         <p class="error-code">404</p>
         <h1 data-i18n="notFoundTitle">Page not found</h1>
-        <p class="subtitle" data-i18n="notFoundMessage">The page you are looking for does not exist or has moved.</p>
+        <p class="subtitle" data-i18n="notFoundMessage">The page you are looking for does not exist, has moved, or the deal has expired.</p>
+        <blockquote class="error-joke">
+            <p class="error-joke-label" data-i18n="notFoundJokeLabel">Chuck Norris says:</p>
+            <p class="error-joke-text">__JOKE_TEXT__</p>
+        </blockquote>
         <div class="error-actions">
             <a href="/" class="btn btn-primary" data-i18n="backHome">Back to the homepage</a>
+            <a href="/free-games/ending-soon" class="btn btn-outline" data-i18n="endingSoonTitle">Ending soon</a>
+            <a href="/archive" class="btn btn-outline" data-i18n="archiveLink">Past deals</a>
             <a href="/stats" class="btn btn-outline" data-i18n="viewStats">View statistics</a>
         </div>
     </div>
 </main>
-<script src="/js/page-i18n.js?v=20261113a"></script>
+
+<script src="/js/page-i18n.js?v=20261215a"></script>
 </body>
 </html>

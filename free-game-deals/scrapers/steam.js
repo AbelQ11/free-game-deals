@@ -42,11 +42,13 @@ function is_free_price(final_price, discount_percent) {
     return discount.includes('100') || price === 'free' || /^(?:[^\d]*)?0[.,]00/.test(price);
 }
 
-async function fetch_steam_description(app_id) {
+async function fetch_steam_description(app_id, options = {}) {
     try {
         const response = await fetch_with_retry(
             `${STEAM_DETAILS_URL}?appids=${encodeURIComponent(app_id)}` +
-                `&l=english&cc=${encodeURIComponent(STEAM_COUNTRY)}`
+                `&l=english&cc=${encodeURIComponent(STEAM_COUNTRY)}`,
+            { timeout: options.timeout || 15000 },
+            options.attempts || 3
         );
         const entry = response.data?.[app_id];
 
@@ -58,6 +60,29 @@ async function fetch_steam_description(app_id) {
     } catch (error) {
         console.warn(`Steam description fetch failed for ${app_id}: ${error.message}`);
         return '';
+    }
+}
+
+function extract_free_to_keep_end(html) {
+    const match = String(html || '').match(
+        /free_to_keep_ends(?:&quot;|\\?")\s*:\s*(\d+)/
+    );
+    if (!match) return null;
+    const timestamp = Number.parseInt(match[1], 10);
+    return Number.isFinite(timestamp) && timestamp > 0 ? timestamp : null;
+}
+
+async function fetch_steam_end_date(app_id) {
+    try {
+        const response = await fetch_with_retry(
+            `https://store.steampowered.com/app/${encodeURIComponent(app_id)}/` +
+                `?l=english&cc=${encodeURIComponent(STEAM_COUNTRY)}`,
+            { headers: { Cookie: COOKIES } }
+        );
+        return extract_free_to_keep_end(response.data);
+    } catch (error) {
+        console.warn(`Steam end date fetch failed for ${app_id}: ${error.message}`);
+        return null;
     }
 }
 
@@ -106,6 +131,7 @@ async function scrape_steam() {
                         description: '',
                         store: 'Steam',
                         end_date: null,
+                        deal_type: 'discount',
                     });
                 } catch (error) {
                     console.error('Steam game parse error:', error.message);
@@ -127,7 +153,13 @@ async function scrape_steam() {
     let enriched = 0;
     for (const deal of found.values()) {
         if (enriched >= STEAM_DESCRIPTION_LIMIT) break;
-        deal.description = await fetch_steam_description(deal.id);
+        const [description, end_date] = await Promise.all([
+            fetch_steam_description(deal.id),
+            fetch_steam_end_date(deal.id),
+        ]);
+        deal.description = description;
+        deal.end_date = end_date;
+        deal.deal_type = end_date ? 'giveaway' : 'discount';
         enriched += 1;
         await new Promise((resolve) => setTimeout(resolve, 150));
     }
@@ -142,3 +174,5 @@ async function scrape_steam() {
 
 module.exports = scrape_steam;
 module.exports.fetch_steam_description = fetch_steam_description;
+module.exports.fetch_steam_end_date = fetch_steam_end_date;
+module.exports.extract_free_to_keep_end = extract_free_to_keep_end;

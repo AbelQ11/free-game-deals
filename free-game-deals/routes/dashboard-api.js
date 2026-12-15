@@ -17,13 +17,9 @@
  */
 const crypto = require('crypto');
 
-const {
-    SUPPORTED_LANGS,
-    MANUAL_SCAN_COOLDOWN,
-    ACTIVE_DEALS_WHERE,
-} = require('../lib/config');
+const { SUPPORTED_LANGS, ACTIVE_DEALS_WHERE } = require('../lib/config');
 
-const OWNER_ID = /^\d+$/.test(process.env.OWNER_ID || '') ? process.env.OWNER_ID : null;
+const STORE_ROLE_KEYS = ['steam_role', 'epic_role', 'gog_role'];
 
 const DEFAULT_SETTINGS = {
     language: 'en',
@@ -32,7 +28,18 @@ const DEFAULT_SETTINGS = {
     epic_on: 1,
     gog_on: 1,
     channel_id: null,
+    steam_role: null,
+    epic_role: null,
+    gog_role: null,
 };
+
+function is_valid_role(value, roles) {
+    return (
+        value === 'everyone' ||
+        (/^\d{17,20}$/.test(value) &&
+            (roles.length === 0 || roles.some((role) => role.id === value)))
+    );
+}
 
 function get_csrf_token(req) {
     if (!req.session.csrf_token) {
@@ -104,6 +111,9 @@ function normalize_settings(row) {
         epic_on: row?.epic_on === 0 || row?.epic_on === '0' ? 0 : 1,
         gog_on: row?.gog_on === 0 || row?.gog_on === '0' ? 0 : 1,
         channel_id: row?.channel_id ? String(row.channel_id) : null,
+        steam_role: row?.steam_role ? String(row.steam_role) : null,
+        epic_role: row?.epic_role ? String(row.epic_role) : null,
+        gog_role: row?.gog_role ? String(row.gog_role) : null,
     };
 }
 
@@ -176,70 +186,28 @@ function register_dashboard_api(app, { db, run_query, run_exec }) {
 
         try {
             const now = Date.now();
-            const [meta_rows, active_games, total_games, latest_requests] =
-                await Promise.all([
-                    run_query(
-                        db,
-                        `SELECT key, value FROM bot_meta
-                         WHERE key IN ('last_scan_time', 'last_manual_scan_time',
-                                       'scan_in_progress', 'last_scan_summary')`
-                    ),
-                    run_query(
-                        db,
-                        `SELECT COUNT(*) AS count FROM sent_deals
-                         WHERE ${ACTIVE_DEALS_WHERE}`,
-                        [Math.floor(now / 1000)]
-                    ),
-                    run_query(db, 'SELECT COUNT(*) AS count FROM sent_deals'),
-                    run_query(
-                        db,
-                        `SELECT id, requested_by, requested_by_tag, guild_id, guild_name,
-                                channel_name, status, reason, result, created_at,
-                                started_at, finished_at
-                         FROM scan_requests
-                         ORDER BY id DESC
-                         LIMIT 1`
-                    ),
-                ]);
+            const [meta_rows, active_games, total_games] = await Promise.all([
+                run_query(
+                    db,
+                    `SELECT key, value FROM bot_meta
+                     WHERE key IN ('last_scan_time', 'scan_in_progress', 'last_scan_summary')`
+                ),
+                run_query(
+                    db,
+                    `SELECT COUNT(*) AS count FROM sent_deals
+                     WHERE ${ACTIVE_DEALS_WHERE}`,
+                    [Math.floor(now / 1000)]
+                ),
+                run_query(db, 'SELECT COUNT(*) AS count FROM sent_deals'),
+            ]);
 
-            const last_scan_at = Number.parseInt(
-                get_meta_value(meta_rows, 'last_scan_time'),
-                10
-            ) || 0;
-            const last_manual_scan_at = Number.parseInt(
-                get_meta_value(meta_rows, 'last_manual_scan_time'),
-                10
-            ) || 0;
-            const cooldown_remaining_ms = Math.max(
-                0,
-                last_manual_scan_at + MANUAL_SCAN_COOLDOWN - now
-            );
-
-            const latest_request = latest_requests[0]
-                ? {
-                      id: latest_requests[0].id,
-                      requested_by: latest_requests[0].requested_by,
-                      requested_by_tag: latest_requests[0].requested_by_tag,
-                      guild_id: latest_requests[0].guild_id,
-                      guild_name: latest_requests[0].guild_name,
-                      channel_name: latest_requests[0].channel_name,
-                      status: latest_requests[0].status,
-                      reason: latest_requests[0].reason,
-                      result: parse_json(latest_requests[0].result),
-                      created_at: latest_requests[0].created_at,
-                      started_at: latest_requests[0].started_at,
-                      finished_at: latest_requests[0].finished_at,
-                  }
-                : null;
+            const last_scan_at =
+                Number.parseInt(get_meta_value(meta_rows, 'last_scan_time'), 10) || 0;
 
             res.json({
-                can_scan: Boolean(OWNER_ID && String(req.user.id) === OWNER_ID),
                 scan_in_progress: get_meta_value(meta_rows, 'scan_in_progress') === '1',
-                cooldown_remaining_ms,
                 last_scan_at,
-                last_manual_scan_at,
                 last_scan: parse_json(get_meta_value(meta_rows, 'last_scan_summary')),
-                latest_request,
                 active_games: Number(active_games[0]?.count) || 0,
                 total_games: Number(total_games[0]?.count) || 0,
                 updated_at: new Date().toISOString(),
@@ -247,82 +215,6 @@ function register_dashboard_api(app, { db, run_query, run_exec }) {
         } catch (error) {
             console.error('Dashboard status error:', error.message);
             res.status(500).json({ error: 'Unable to load the bot status' });
-        }
-    });
-
-    app.post('/api/dashboard/scan', require_auth, async (req, res) => {
-        const csrf_token = req.get('x-csrf-token');
-        if (!csrf_token || csrf_token !== req.session.csrf_token) {
-            return res.status(403).json({ error: 'Invalid CSRF token' });
-        }
-
-        if (!OWNER_ID || String(req.user.id) !== OWNER_ID) {
-            return res.status(403).json({ error: 'Only the bot owner can start a scan' });
-        }
-
-        try {
-            const [meta_rows, latest_pending] = await Promise.all([
-                run_query(
-                    db,
-                    `SELECT key, value FROM bot_meta
-                     WHERE key IN ('last_manual_scan_time', 'scan_in_progress')`
-                ),
-                run_query(
-                    db,
-                    `SELECT COUNT(*) AS count FROM scan_requests
-                     WHERE status IN ('pending', 'running')`
-                ),
-            ]);
-
-            if (get_meta_value(meta_rows, 'scan_in_progress') === '1') {
-                return res.status(409).json({ error: 'scan_in_progress' });
-            }
-
-            if (Number(latest_pending[0]?.count) > 0) {
-                return res.status(409).json({ error: 'scan_queued' });
-            }
-
-            const now = Date.now();
-            const last_manual_scan =
-                Number.parseInt(get_meta_value(meta_rows, 'last_manual_scan_time'), 10) || 0;
-            const remaining = last_manual_scan + MANUAL_SCAN_COOLDOWN - now;
-            if (remaining > 0) {
-                return res.status(429).json({
-                    error: 'cooldown',
-                    retry_after_ms: remaining,
-                });
-            }
-
-            const guild_id = req.body?.guild_id ? String(req.body.guild_id) : null;
-            let guild_name = null;
-            if (guild_id) {
-                const manageable = manageable_guild_map(req);
-                if (!manageable.has(guild_id)) {
-                    return res.status(403).json({ error: 'You cannot use this server' });
-                }
-                guild_name = manageable.get(guild_id).name;
-            }
-
-            const insert = await run_exec(
-                db,
-                `INSERT INTO scan_requests
-                    (requested_by, requested_by_tag, guild_id, guild_name,
-                     channel_name, source, status, created_at)
-                 VALUES (?, ?, ?, ?, ?, 'dashboard', 'pending', ?)`,
-                [
-                    String(req.user.id),
-                    String(req.user.username || 'dashboard'),
-                    guild_id,
-                    guild_name,
-                    'Dashboard',
-                    new Date().toISOString(),
-                ]
-            );
-
-            res.status(202).json({ ok: true, request_id: insert.lastID });
-        } catch (error) {
-            console.error('Dashboard scan request error:', error.message);
-            res.status(500).json({ error: 'Unable to start the scan' });
         }
     });
 
@@ -375,15 +267,25 @@ function register_dashboard_api(app, { db, run_query, run_exec }) {
             if (ping_role !== undefined) {
                 const value = String(ping_role);
                 const roles = parse_roles(guild_row.roles);
-                const valid_role =
-                    value === 'everyone' ||
-                    (/^\d{17,20}$/.test(value) &&
-                        (roles.length === 0 || roles.some((role) => role.id === value)));
-
-                if (!valid_role) {
+                if (!is_valid_role(value, roles)) {
                     return res.status(400).json({ error: 'Invalid role' });
                 }
                 current.ping_role = value;
+            }
+
+            for (const key of STORE_ROLE_KEYS) {
+                if (req.body?.[key] === undefined) continue;
+                const raw = req.body[key];
+                if (raw === null || raw === '') {
+                    current[key] = null;
+                    continue;
+                }
+                const value = String(raw);
+                const roles = parse_roles(guild_row.roles);
+                if (!is_valid_role(value, roles)) {
+                    return res.status(400).json({ error: 'Invalid role' });
+                }
+                current[key] = value;
             }
 
             const channel_id = req.body?.channel_id;
@@ -414,15 +316,19 @@ function register_dashboard_api(app, { db, run_query, run_exec }) {
             await run_exec(
                 db,
                 `INSERT INTO guild_settings
-                    (guild_id, language, ping_role, steam_on, epic_on, gog_on, channel_id)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                    (guild_id, language, ping_role, steam_on, epic_on, gog_on, channel_id,
+                     steam_role, epic_role, gog_role)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT(guild_id) DO UPDATE SET
                     language = excluded.language,
                     ping_role = excluded.ping_role,
                     steam_on = excluded.steam_on,
                     epic_on = excluded.epic_on,
                     gog_on = excluded.gog_on,
-                    channel_id = excluded.channel_id`,
+                    channel_id = excluded.channel_id,
+                    steam_role = excluded.steam_role,
+                    epic_role = excluded.epic_role,
+                    gog_role = excluded.gog_role`,
                 [
                     guild_id,
                     current.language,
@@ -431,6 +337,9 @@ function register_dashboard_api(app, { db, run_query, run_exec }) {
                     current.epic_on,
                     current.gog_on,
                     current.channel_id,
+                    current.steam_role,
+                    current.epic_role,
+                    current.gog_role,
                 ]
             );
 

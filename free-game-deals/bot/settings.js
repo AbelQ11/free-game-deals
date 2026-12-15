@@ -43,14 +43,20 @@ function set_last_scan_time(timestamp) {
     return set_meta_timestamp('last_scan_time', timestamp);
 }
 
-// The manual cooldown is intentionally separate from automatic scans. An
-// automatic scan must not block a manual /scan during the next 15 minutes.
-function get_last_manual_scan_time() {
-    return get_meta_timestamp('last_manual_scan_time');
+function get_scan_had_errors() {
+    return get_meta_timestamp('scan_had_errors').then((value) => value === 1);
 }
 
-function set_last_manual_scan_time(timestamp) {
-    return set_meta_timestamp('last_manual_scan_time', timestamp);
+function set_scan_had_errors(value) {
+    return set_meta_timestamp('scan_had_errors', value ? 1 : 0);
+}
+
+function get_last_failure_alert_time() {
+    return get_meta_timestamp('last_failure_alert_time');
+}
+
+function set_last_failure_alert_time(timestamp) {
+    return set_meta_timestamp('last_failure_alert_time', timestamp);
 }
 
 async function get_scan_in_progress() {
@@ -101,8 +107,10 @@ async function update_guild_count() {
 module.exports = {
     get_last_scan_time,
     set_last_scan_time,
-    get_last_manual_scan_time,
-    set_last_manual_scan_time,
+    get_scan_had_errors,
+    set_scan_had_errors,
+    get_last_failure_alert_time,
+    set_last_failure_alert_time,
     get_scan_in_progress,
     set_scan_in_progress,
     set_last_scan_summary,

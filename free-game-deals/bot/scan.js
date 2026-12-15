@@ -26,6 +26,8 @@ const { client, db, BASE_URL, MAX_EMBEDS_PER_MESSAGE } = require('./context');
 const { run_query, run_exec } = require('../lib/db');
 const { clean_description } = require('../lib/sanitize');
 const { t, chunk, build_embed } = require('./embeds');
+const { resolve_role_for_store } = require('./roles');
+const { handle_scan_alerts } = require('./scan-alerts');
 const {
     set_last_scan_time,
     set_scan_in_progress,
@@ -129,8 +131,8 @@ async function save_sent_deals(games) {
         const date_now = new Date().toISOString().replace('T', ' ').substring(0, 16);
         await run_exec(
             db,
-            `INSERT INTO sent_deals (id, title, thumb, link, description, date, end_date, store, notified)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+            `INSERT INTO sent_deals (id, title, thumb, link, description, date, end_date, store, deal_type, notified)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
              ON CONFLICT(id) DO UPDATE SET
                  title = excluded.title,
                  thumb = excluded.thumb,
@@ -139,6 +141,7 @@ async function save_sent_deals(games) {
                  date = excluded.date,
                  end_date = excluded.end_date,
                  store = excluded.store,
+                 deal_type = excluded.deal_type,
                  notified = 1`,
             [
                 game.id,
@@ -149,6 +152,7 @@ async function save_sent_deals(games) {
                 date_now,
                 game.end_date == null ? null : String(game.end_date),
                 game.store,
+                game.deal_type || null,
             ]
         );
     }
@@ -230,27 +234,15 @@ function scan_loop() {
                         }
 
                         const server_lang = conf.language || guild.preferredLocale || 'en';
-                        const ping_role = conf.ping_role || 'everyone';
                         // Discord has a single MentionEveryone permission that
                         // covers @everyone, @here and role mentions.
                         const can_ping = permissions.has(
                             PermissionsBitField.Flags.MentionEveryone
                         );
 
-                        const ping_text = can_ping
-                            ? ping_role === 'everyone'
-                                ? '@everyone'
-                                : `<@&${ping_role}>`
-                            : '';
-                        const allowed_mentions = can_ping
-                            ? ping_role === 'everyone'
-                                ? { parse: ['everyone'] }
-                                : { parse: [], roles: [ping_role] }
-                            : { parse: [] };
-
                         if (!can_ping) {
                             console.warn(
-                                `Missing mention permission for role "${ping_role}" in guild ${guild.id}`
+                                `Missing mention permission in guild ${guild.id}`
                             );
                         }
 
@@ -259,37 +251,90 @@ function scan_loop() {
                             .setURL(BASE_URL)
                             .setStyle(ButtonStyle.Link);
                         const action_row = new ActionRowBuilder().addComponents(history_btn);
-                        let is_first_chunk = true;
 
-                        for (const group of chunk(valid_games, MAX_EMBEDS_PER_MESSAGE)) {
-                            try {
-                                const embeds = group.map((game) =>
-                                    build_embed(game, server_lang)
+                        // Group games by store so each store role is only pinged
+                        // for messages containing deals from that store.
+                        const store_groups = new Map();
+                        for (const game of valid_games) {
+                            const store = game.store || 'Unknown';
+                            if (!store_groups.has(store)) store_groups.set(store, []);
+                            store_groups.get(store).push(game);
+                        }
+
+                        for (const [store, store_games] of store_groups) {
+                            let ping_role = resolve_role_for_store(conf, store);
+                            // Legacy settings may store the @everyone role ID.
+                            if (ping_role === guild.id) ping_role = 'everyone';
+
+                            if (
+                                ping_role !== 'everyone' &&
+                                !guild.roles.cache.has(ping_role)
+                            ) {
+                                console.warn(
+                                    `Missing ${store} ping role ${ping_role} in guild ${guild.id}; using default role.`
                                 );
-                                const sent_msg = await channel.send({
-                                    content:
-                                        is_first_chunk && ping_text ? ping_text : undefined,
-                                    embeds,
-                                    components: [action_row],
-                                    allowedMentions: is_first_chunk
-                                        ? allowed_mentions
-                                        : { parse: [] },
-                                });
-                                is_first_chunk = false;
-                                messages_sent += 1;
+                                let fallback_role = String(conf.ping_role || 'everyone');
+                                if (fallback_role === guild.id) fallback_role = 'everyone';
+                                ping_role =
+                                    fallback_role === 'everyone' ||
+                                    guild.roles.cache.has(fallback_role)
+                                        ? fallback_role
+                                        : null;
+                            }
 
-                                for (const game of group) {
-                                    await run_exec(
-                                        db,
-                                        `INSERT OR IGNORE INTO deal_messages (deal_id, channel_id, message_id)
-                                         VALUES (?, ?, ?)`,
-                                        [game.id, channel.id, sent_msg.id]
+                            const ping_text =
+                                can_ping && ping_role
+                                    ? ping_role === 'everyone'
+                                        ? '@everyone'
+                                        : `<@&${ping_role}>`
+                                    : '';
+                            const allowed_mentions =
+                                can_ping && ping_role
+                                    ? ping_role === 'everyone'
+                                        ? { parse: ['everyone'] }
+                                        : { parse: [], roles: [ping_role] }
+                                    : { parse: [] };
+
+                            let is_first_chunk = true;
+
+                            for (const group of chunk(
+                                store_games,
+                                MAX_EMBEDS_PER_MESSAGE
+                            )) {
+                                try {
+                                    const embeds = group.map((game) =>
+                                        build_embed(game, server_lang)
                                     );
-                                    sent_ids.add(game.id);
+                                    const sent_msg = await channel.send({
+                                        content:
+                                            is_first_chunk && ping_text
+                                                ? ping_text
+                                                : undefined,
+                                        embeds,
+                                        components: [action_row],
+                                        allowedMentions: is_first_chunk
+                                            ? allowed_mentions
+                                            : { parse: [] },
+                                    });
+                                    is_first_chunk = false;
+                                    messages_sent += 1;
+
+                                    for (const game of group) {
+                                        await run_exec(
+                                            db,
+                                            `INSERT OR IGNORE INTO deal_messages (deal_id, channel_id, message_id)
+                                             VALUES (?, ?, ?)`,
+                                            [game.id, channel.id, sent_msg.id]
+                                        );
+                                        sent_ids.add(game.id);
+                                    }
+                                } catch (error) {
+                                    console.error(
+                                        `Send Alert Error (Guild: ${guild.id})`,
+                                        error
+                                    );
+                                    errors.push(error.message);
                                 }
-                            } catch (error) {
-                                console.error(`Send Alert Error (Guild: ${guild.id})`, error);
-                                errors.push(error.message);
                             }
                         }
                     } catch (error) {
@@ -320,6 +365,8 @@ function scan_loop() {
         } catch (error) {
             console.warn('Could not store the last scan summary:', error.message);
         }
+
+        await handle_scan_alerts(summary);
 
         return summary;
     })().finally(async () => {

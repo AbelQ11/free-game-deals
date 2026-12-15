@@ -35,7 +35,7 @@ const SQLiteSessionStore = require('./lib/session-store');
 const { open_database, ensure_schema, run_query, run_get, run_exec } = require('./lib/db');
 const { register_api_routes } = require('./routes/api');
 const { register_auth_routes } = require('./routes/auth');
-const { register_page_routes } = require('./routes/pages');
+const { register_page_routes, send_not_found } = require('./routes/pages');
 const { register_dashboard_routes } = require('./routes/dashboard');
 const { register_dashboard_api } = require('./routes/dashboard-api');
 
@@ -216,14 +216,14 @@ app.use(
     })
 );
 
-app.use((req, res) => {
+app.use((req, res, next) => {
     if (req.path.startsWith('/api/')) {
         return res.status(404).json({ error: 'Not found' });
     }
-    if (req.path.startsWith('/auth/') || req.path === '/ads.txt') {
+    if (req.path.startsWith('/auth/')) {
         return res.status(404).type('text/plain').send('Not found');
     }
-    res.status(404).sendFile(path.join(ROOT_DIR, 'static', '404.html'));
+    send_not_found(req, res).catch(next);
 });
 
 app.use((error, req, res, next) => {

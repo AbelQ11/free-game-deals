@@ -43,9 +43,7 @@
     let selected_guild = null;
     let saving = false;
     let dashboard_status = null;
-    let status_updated_at = 0;
     let status_timeout = null;
-    let scan_request_pending = false;
 
     function tr(key, fallback) {
         const value = window.FGDI18n ? window.FGDI18n.t(key) : key;
@@ -79,12 +77,6 @@
         const minutes = Math.floor(total_seconds / 60);
         const seconds = total_seconds % 60;
         return minutes > 0 ? `${minutes}m ${seconds}s` : `${seconds}s`;
-    }
-
-    function is_recent(value, max_age_ms = 120000) {
-        if (!value) return false;
-        const date = Date.parse(value);
-        return Number.isFinite(date) && Date.now() - date < max_age_ms;
     }
 
     function avatar_url(user) {
@@ -207,6 +199,42 @@
         }
     }
 
+    function render_store_roles(select, roles, selected) {
+        select.replaceChildren();
+
+        const default_option = document.createElement('option');
+        default_option.value = '';
+        default_option.textContent = tr('dashboardUseDefaultRole', 'Use default role');
+        default_option.selected = !selected;
+        select.appendChild(default_option);
+
+        const everyone = document.createElement('option');
+        everyone.value = 'everyone';
+        everyone.textContent = '@everyone';
+        everyone.selected = selected === 'everyone';
+        select.appendChild(everyone);
+
+        for (const role of roles || []) {
+            const option = document.createElement('option');
+            option.value = role.id;
+            option.textContent = role.name;
+            option.selected = role.id === selected;
+            select.appendChild(option);
+        }
+
+        if (
+            selected &&
+            selected !== 'everyone' &&
+            !(roles || []).some((role) => role.id === selected)
+        ) {
+            const option = document.createElement('option');
+            option.value = selected;
+            option.textContent = selected;
+            option.selected = true;
+            select.appendChild(option);
+        }
+    }
+
     function render_channels(select, channels, selected) {
         select.replaceChildren();
 
@@ -291,6 +319,9 @@
 
         const language = document.getElementById('dashboard-language');
         const ping_role = document.getElementById('dashboard-ping-role');
+        const steam_role = document.getElementById('dashboard-steam-role');
+        const epic_role = document.getElementById('dashboard-epic-role');
+        const gog_role = document.getElementById('dashboard-gog-role');
         const channel = document.getElementById('dashboard-channel');
         const steam = document.getElementById('dashboard-steam');
         const epic = document.getElementById('dashboard-epic');
@@ -298,6 +329,9 @@
 
         if (language) render_languages(language, guild.settings.language);
         if (ping_role) render_roles(ping_role, guild.roles, guild.settings.ping_role);
+        if (steam_role) render_store_roles(steam_role, guild.roles, guild.settings.steam_role);
+        if (epic_role) render_store_roles(epic_role, guild.roles, guild.settings.epic_role);
+        if (gog_role) render_store_roles(gog_role, guild.roles, guild.settings.gog_role);
         if (channel) render_channels(channel, guild.channels, guild.settings.channel_id);
         if (steam) steam.checked = Boolean(guild.settings.steam_on);
         if (epic) epic.checked = Boolean(guild.settings.epic_on);
@@ -313,13 +347,6 @@
         status.classList.toggle('is-error', Boolean(is_error));
     }
 
-    function set_scan_message(message, is_error) {
-        const element = document.getElementById('dashboard-scan-message');
-        if (!element) return;
-        element.textContent = message;
-        element.classList.toggle('is-error', Boolean(is_error));
-    }
-
     function set_scan_state(message) {
         const element = document.getElementById('dashboard-scan-state');
         if (element) element.textContent = message;
@@ -333,17 +360,13 @@
         const active_games = document.getElementById('dashboard-active-games');
         const last_errors = document.getElementById('dashboard-last-errors');
         const updated = document.getElementById('dashboard-status-updated');
-        const button = document.getElementById('dashboard-scan-button');
 
         if (last_scan) last_scan.textContent = format_date(status.last_scan_at);
         if (active_games) active_games.textContent = format_number(status.active_games);
-        if (last_errors) {
-            last_errors.textContent = format_number(
-                Array.isArray(status.last_scan?.errors)
-                    ? status.last_scan.errors.length
-                    : 0
-            );
-        }
+        const scan_errors = Array.isArray(status.last_scan?.errors)
+            ? status.last_scan.errors
+            : [];
+        if (last_errors) last_errors.textContent = format_number(scan_errors.length);
 
         const new_deals = document.getElementById('dashboard-last-new-deals');
         if (new_deals) {
@@ -369,16 +392,13 @@
         }
 
         const download = document.getElementById('dashboard-download-errors');
-        if (download) download.hidden = !status.can_scan;
+        if (download) download.hidden = scan_errors.length === 0;
 
         const errors_details = document.getElementById('dashboard-errors-details');
         const errors_list = document.getElementById('dashboard-errors-list');
-        const scan_errors = Array.isArray(status.last_scan?.errors)
-            ? status.last_scan.errors
-            : [];
         if (errors_details) {
             const was_hidden = errors_details.hidden;
-            const show = Boolean(status.can_scan) && scan_errors.length > 0;
+            const show = scan_errors.length > 0;
             errors_details.hidden = !show;
             if (show && was_hidden) errors_details.open = true;
         }
@@ -388,52 +408,14 @@
                 : '';
         }
 
-        const latest = status.latest_request;
-        const cooldown = Math.max(
-            0,
-            (Number(status.cooldown_remaining_ms) || 0) - (Date.now() - status_updated_at)
+        set_scan_state(
+            status.scan_in_progress ? tr('dashboardScanRunning', 'Scan in progress...') : ''
         );
-        const running = Boolean(status.scan_in_progress) || latest?.status === 'running';
-        const queued = latest?.status === 'pending';
-
-        let state = '';
-        if (running) {
-            state = tr('dashboardScanRunning', 'Scan in progress...');
-        } else if (queued) {
-            state = tr('dashboardScanQueued', 'Scan queued...');
-        } else if (cooldown > 0) {
-            state = tr('dashboardScanCooldown', 'Next scan available in {time}.').replace(
-                '{time}',
-                format_duration(cooldown)
-            );
-        } else if (latest?.status === 'failed' && is_recent(latest.finished_at)) {
-            state = `${tr('dashboardScanFailed', 'Scan failed.')} ${
-                latest.reason ? String(latest.reason).slice(0, 200) : ''
-            }`;
-        } else if (latest?.status === 'done' && is_recent(latest.finished_at)) {
-            state = tr('dashboardScanDone', 'Scan finished.');
-        }
-        set_scan_state(state.trim());
-
-        if (button) {
-            button.hidden = !status.can_scan;
-            button.disabled =
-                !status.can_scan ||
-                running ||
-                queued ||
-                cooldown > 0 ||
-                scan_request_pending;
-        }
     }
 
     function schedule_status_poll(delay) {
         clearTimeout(status_timeout);
-        const status = dashboard_status;
-        const running =
-            status &&
-            (status.scan_in_progress ||
-                status.latest_request?.status === 'pending' ||
-                status.latest_request?.status === 'running');
+        const running = Boolean(dashboard_status && dashboard_status.scan_in_progress);
         status_timeout = setTimeout(load_status, delay ?? (running ? 5000 : 30000));
     }
 
@@ -451,8 +433,6 @@
             if (!response.ok) throw new Error(`status request failed (${response.status})`);
 
             dashboard_status = await response.json();
-            status_updated_at = Date.now();
-            scan_request_pending = false;
             update_status_display();
             schedule_status_poll();
         } catch (error) {
@@ -464,7 +444,6 @@
     function build_scan_report(status) {
         const last_scan = status?.last_scan || null;
         const errors = Array.isArray(last_scan?.errors) ? last_scan.errors : [];
-        const latest = status?.latest_request || null;
         const lines = [
             'Free Game Deals — Last scan report',
             `Generated: ${new Date().toISOString()}`,
@@ -483,23 +462,8 @@
             `Active games: ${status?.active_games ?? 0}`,
             `Errors: ${errors.length}`,
             '',
-            'Latest scan request:',
+            'Errors:',
         ];
-
-        if (latest) {
-            lines.push(
-                `- status: ${latest.status || 'unknown'}`,
-                `- requested by: ${latest.requested_by_tag || latest.requested_by || 'unknown'}`,
-                `- server: ${latest.guild_name || 'unknown'}`,
-                `- created at: ${latest.created_at || 'unknown'}`,
-                `- finished at: ${latest.finished_at || 'not finished'}`,
-                `- reason: ${latest.reason || 'none'}`
-            );
-        } else {
-            lines.push('- none');
-        }
-
-        lines.push('', 'Errors:');
         if (errors.length > 0) {
             errors.forEach((error, index) => {
                 lines.push(`${index + 1}. ${error}`);
@@ -523,93 +487,6 @@
         link.click();
         link.remove();
         URL.revokeObjectURL(url);
-    }
-
-    async function trigger_scan() {
-        if (!dashboard_status?.can_scan) return;
-
-        const button = document.getElementById('dashboard-scan-button');
-        if (button) button.disabled = true;
-        scan_request_pending = true;
-        set_scan_message('', false);
-
-        try {
-            const response = await fetch('/api/dashboard/scan', {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-Token': csrf_token || '',
-                },
-                body: JSON.stringify({
-                    guild_id: selected_guild ? selected_guild.id : null,
-                }),
-            });
-
-            let data = null;
-            try {
-                data = await response.json();
-            } catch (_) {
-                data = null;
-            }
-
-            if (response.status === 202) {
-                set_scan_message(
-                    tr('dashboardScanStarted', 'Scan requested. It will start shortly.'),
-                    false
-                );
-                schedule_status_poll(2000);
-                return;
-            }
-
-            if (response.status === 409) {
-                scan_request_pending = false;
-                const in_progress = data && data.error === 'scan_in_progress';
-                set_scan_message(
-                    in_progress
-                        ? tr('dashboardScanInProgress', 'A scan is already in progress.')
-                        : tr('dashboardScanQueued', 'A scan is already queued.'),
-                    true
-                );
-                schedule_status_poll(5000);
-                return;
-            }
-
-            if (response.status === 429 && data && data.retry_after_ms) {
-                scan_request_pending = false;
-                if (dashboard_status) {
-                    dashboard_status.cooldown_remaining_ms = data.retry_after_ms;
-                    status_updated_at = Date.now();
-                }
-                set_scan_message(
-                    tr('dashboardScanCooldown', 'Next scan available in {time}.').replace(
-                        '{time}',
-                        format_duration(data.retry_after_ms)
-                    ),
-                    true
-                );
-                update_status_display();
-                return;
-            }
-
-            if (response.status === 403) {
-                scan_request_pending = false;
-                set_scan_message(
-                    tr('dashboardScanOwnerOnly', 'Only the bot owner can start a scan.'),
-                    true
-                );
-                return;
-            }
-
-            throw new Error((data && data.error) || 'scan failed');
-        } catch (error) {
-            console.error('Dashboard scan error:', error);
-            scan_request_pending = false;
-            set_scan_message(tr('dashboardScanError', 'Could not start the scan.'), true);
-            schedule_status_poll(10000);
-        } finally {
-            update_status_display();
-        }
     }
 
     async function load_dashboard() {
@@ -664,6 +541,9 @@
 
         const language = document.getElementById('dashboard-language');
         const ping_role = document.getElementById('dashboard-ping-role');
+        const steam_role = document.getElementById('dashboard-steam-role');
+        const epic_role = document.getElementById('dashboard-epic-role');
+        const gog_role = document.getElementById('dashboard-gog-role');
         const channel = document.getElementById('dashboard-channel');
         const steam = document.getElementById('dashboard-steam');
         const epic = document.getElementById('dashboard-epic');
@@ -687,6 +567,9 @@
                     body: JSON.stringify({
                         language: language ? language.value : undefined,
                         ping_role: ping_role ? ping_role.value : undefined,
+                        steam_role: steam_role ? steam_role.value || null : undefined,
+                        epic_role: epic_role ? epic_role.value || null : undefined,
+                        gog_role: gog_role ? gog_role.value || null : undefined,
                         channel_id: channel ? channel.value || null : undefined,
                         steam_on: steam ? steam.checked : undefined,
                         epic_on: epic ? epic.checked : undefined,
@@ -719,11 +602,9 @@
 
     async function init() {
         const form = document.getElementById('dashboard-form');
-        const scan_button = document.getElementById('dashboard-scan-button');
         const download_button = document.getElementById('dashboard-download-errors');
         const login = document.getElementById('dashboard-login');
         if (form) form.addEventListener('submit', save_settings);
-        if (scan_button) scan_button.addEventListener('click', trigger_scan);
         if (download_button) download_button.addEventListener('click', download_errors);
 
         try {

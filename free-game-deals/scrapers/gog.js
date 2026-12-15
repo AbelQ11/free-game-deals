@@ -95,6 +95,7 @@ function normalize_product(product) {
         description: '',
         store: 'GOG',
         end_date: null,
+        deal_type: 'discount',
     };
 }
 
@@ -137,6 +138,7 @@ function normalize_giveaway_product(product, end_date_value) {
         description: '',
         store: 'GOG',
         end_date,
+        deal_type: 'giveaway',
     };
 }
 
@@ -225,14 +227,18 @@ async function fetch_gog_homepage_giveaways() {
     return deals;
 }
 
-async function fetch_gog_description(product_id) {
+async function fetch_gog_description(product_id, options = {}) {
     if (!product_id) return '';
 
     try {
         const url =
             `${GOG_DESCRIPTION_URL}/${encodeURIComponent(product_id)}` +
             '?expand=description';
-        const response = await fetch_with_retry(url);
+        const response = await fetch_with_retry(
+            url,
+            { timeout: options.timeout || 15000 },
+            options.attempts || 3
+        );
         const description = response.data?.description;
 
         if (typeof description === 'string') {

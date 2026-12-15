@@ -19,8 +19,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&family=Sofia+Sans+Extra+Condensed:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/css/style.css?v=20261113b">
-    <link rel="stylesheet" href="/css/dashboard.css?v=20261113d">
+    <link rel="stylesheet" href="/css/style.css?v=20261215a">
+    <link rel="stylesheet" href="/css/dashboard.css?v=20261215a">
 </head>
 <body>
 <div id="ambient-bg"></div>
@@ -83,14 +83,12 @@
             </div>
             <p id="dashboard-scan-state" class="dashboard-scan-state" role="status"></p>
             <div class="dashboard-status-actions">
-                <button type="button" class="btn btn-primary" id="dashboard-scan-button" data-i18n="dashboardScanButton" hidden>Run a global scan</button>
                 <button type="button" class="btn btn-outline" id="dashboard-download-errors" data-i18n="dashboardDownloadErrors" hidden>Download errors</button>
             </div>
             <details id="dashboard-errors-details" class="dashboard-errors" hidden>
                 <summary data-i18n="dashboardShowErrors">Show errors</summary>
                 <pre id="dashboard-errors-list"></pre>
             </details>
-            <p id="dashboard-scan-message" class="dashboard-status" role="status"></p>
         </section>
 
         <div class="dashboard-layout">
@@ -111,9 +109,25 @@
                 </label>
 
                 <label class="dashboard-field">
-                    <span data-i18n="dashboardPingRole">Role to ping</span>
+                    <span data-i18n="dashboardPingRole">Default role to ping</span>
                     <select id="dashboard-ping-role" name="ping_role"></select>
                 </label>
+
+                <fieldset class="dashboard-field dashboard-store-roles">
+                    <legend data-i18n="dashboardStoreRoles">Role per store</legend>
+                    <label>
+                        <span data-i18n="dashboardSteamRole">Steam role</span>
+                        <select id="dashboard-steam-role" name="steam_role"></select>
+                    </label>
+                    <label>
+                        <span data-i18n="dashboardEpicRole">Epic Games role</span>
+                        <select id="dashboard-epic-role" name="epic_role"></select>
+                    </label>
+                    <label>
+                        <span data-i18n="dashboardGogRole">GOG role</span>
+                        <select id="dashboard-gog-role" name="gog_role"></select>
+                    </label>
+                </fieldset>
 
                 <label class="dashboard-field">
                     <span data-i18n="dashboardChannel">Alert channel</span>
@@ -144,6 +158,6 @@
 </footer>
 
 <script src="/js/page-i18n.js?v=20261113a"></script>
-<script src="/js/dashboard.js?v=20261113e"></script>
+<script src="/js/dashboard.js?v=20261215b"></script>
 </body>
 </html>

@@ -44,7 +44,7 @@
     <link rel="preconnect" href="https://cdn1.epicgames.com">
     <link rel="preconnect" href="https://images.gog-statics.com">
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&family=Sofia+Sans+Extra+Condensed:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/css/style.css?v=20261113b">
+    <link rel="stylesheet" href="/css/style.css?v=20261215a">
 
     <script defer src="https://cloud.umami.is/script.js" data-website-id="54e060b3-c121-47b0-917d-9ecfe4444320"></script>
     <script type="application/ld+json">__JSON_LD__</script>
@@ -69,6 +69,8 @@
         <span>__HEADING__</span>
     </nav>
 
+    __ARCHIVE_BANNER__
+
     <header class="collection-header">
         <h1>__HEADING__</h1>
         <p class="subtitle">__INTRO__</p>
@@ -78,7 +80,9 @@
         __STORE_LINKS__
     </nav>
 
-    <div class="grid collection-grid">__GAMES_HTML__</div>
+    <div class="grid collection-grid __GRID_CLASS__">__GAMES_HTML__</div>
+
+    __PAGINATION_HTML__
 
     <section class="collection-faq">
         <div class="section">
@@ -98,6 +102,8 @@
             <a href="/stats" data-i18n="statsLink">Stats</a>
             <span>|</span>
             <a href="/free-games-this-week" data-i18n="browseThisWeek">This week</a>
+            <span>|</span>
+            <a href="/archive" data-i18n="archiveLink">Past deals</a>
             <span>|</span>
             <a href="/feed.xml" data-i18n="rssFeed">RSS Feed</a>
         </div>

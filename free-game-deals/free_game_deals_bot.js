@@ -15,8 +15,6 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-const { ActivityType } = require('discord.js');
-
 const { client, db, SCAN_INTERVAL } = require('./bot/context');
 const { ensure_schema } = require('./lib/db');
 const { register_commands, handle_interaction } = require('./bot/commands');
@@ -25,7 +23,7 @@ const { update_guild_count, set_scan_in_progress } = require('./bot/settings');
 const { scan_loop } = require('./bot/scan');
 const { auto_delete_expired } = require('./bot/cleanup');
 const { register_guild_events, sync_all_guilds } = require('./bot/guilds');
-const { start_scan_request_poller } = require('./bot/scan-requests');
+const { start_activity_rotation, stop_activity_rotation } = require('./bot/activity');
 
 client.once('clientReady', async () => {
     try {
@@ -37,12 +35,11 @@ client.once('clientReady', async () => {
         await sync_all_guilds();
 
         console.log(`${client.user.tag} online.`);
-        client.user.setActivity('Scanning games...', { type: ActivityType.Watching });
 
         scan_loop();
         setInterval(() => scan_loop(), SCAN_INTERVAL);
 
-        start_scan_request_poller();
+        start_activity_rotation();
 
         auto_delete_expired();
         setInterval(() => auto_delete_expired(), 60 * 60 * 1000);
@@ -63,6 +60,7 @@ process.on('unhandledRejection', (reason) => {
 
 function shutdown(signal) {
     console.log(`${signal} received, shutting down...`);
+    stop_activity_rotation();
     client.destroy();
     db.close(() => process.exit(0));
 }

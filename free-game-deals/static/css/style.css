@@ -1421,3 +1421,133 @@ footer {
     color: var(--accent);
     font-weight: 600;
 }
+
+/* Fallback deal type labels (only shown for non-standard offers) */
+.deal-type-fallback {
+    display: inline-flex;
+    align-self: flex-start;
+    align-items: center;
+    padding: 3px 9px;
+    border: 1px solid rgba(255, 61, 166, 0.35);
+    border-radius: 999px;
+    background: rgba(255, 61, 166, 0.1);
+    color: var(--accent);
+    font: 600 11px var(--font-mono);
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+/* Ending soon section and archive */
+.section-header-row {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.section-header-row .section-title {
+    margin-bottom: 8px;
+}
+
+.section-header-row .subtitle {
+    margin: 0;
+}
+
+.ending-soon {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    padding-top: 12px;
+    padding-bottom: 72px;
+}
+
+.ending-soon-empty {
+    margin: 0;
+    padding: 28px;
+    border: 1px dashed var(--border-input);
+    border-radius: var(--radius-lg);
+    color: var(--text-muted);
+    text-align: center;
+}
+
+.archive-banner {
+    background: rgba(255, 95, 95, 0.12);
+    border: 1px solid rgba(255, 95, 95, 0.4);
+    color: #ffb3b3;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+}
+
+.card--archive {
+    border-color: rgba(255, 95, 95, 0.25);
+}
+
+.card--archive:hover {
+    border-color: #ff5f5f;
+}
+
+.card--archive .img-wrapper img {
+    filter: grayscale(0.55) brightness(0.75);
+}
+
+.card--archive .info h3 {
+    color: var(--text-muted);
+}
+
+.archive-badge {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    padding: 4px 9px;
+    border: 1px solid rgba(255, 95, 95, 0.55);
+    border-radius: 999px;
+    background: rgba(48, 12, 18, 0.9);
+    color: #ffb3b3;
+    font: 700 11px var(--font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.pagination {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 16px;
+    margin-top: 32px;
+    flex-wrap: wrap;
+}
+
+.pagination-spacer {
+    width: 120px;
+}
+
+.pagination-info {
+    color: var(--text-muted);
+    font: 500 13px var(--font-mono);
+}
+
+.error-joke {
+    max-width: 640px;
+    margin: 24px auto 0;
+    padding: 20px 24px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-lg);
+    background: var(--surface);
+    text-align: left;
+}
+
+.error-joke-label {
+    margin: 0 0 6px;
+    color: var(--accent);
+    font: 600 12px var(--font-mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.error-joke-text {
+    margin: 0;
+    color: var(--text);
+    font-size: 16px;
+    line-height: 1.6;
+}

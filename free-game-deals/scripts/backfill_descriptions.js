@@ -50,25 +50,21 @@ async function main() {
     const db = open_database(DB_NAME);
     await ensure_schema(db);
 
-    const now = Math.floor(Date.now() / 1000);
     const rows = await run_query(
         db,
         `SELECT id, title, link, store, description
          FROM sent_deals
-         WHERE (end_date IS NULL OR end_date = '' OR end_date = 'null'
-                OR CAST(end_date AS INTEGER) > ?)
-           AND (description IS NULL OR description = '')
-         ORDER BY date DESC`,
-        [now]
+         WHERE description IS NULL OR description = ''
+         ORDER BY date DESC`
     );
 
     if (rows.length === 0) {
-        console.log('No active deal is missing a description.');
+        console.log('No deal is missing a description.');
         db.close();
         return;
     }
 
-    console.log(`Found ${rows.length} active deal(s) without a description.`);
+    console.log(`Found ${rows.length} deal(s) without a description.`);
 
     const epic_games = new Map();
     const needs_epic = rows.some(

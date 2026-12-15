@@ -39,16 +39,16 @@ async function resolve_owner_id() {
 
     if (!owner_id) {
         console.warn(
-            'Owner scan notifications are disabled: set OWNER_ID in .env to enable them.'
+            'Owner scan failure notifications are disabled: set OWNER_ID in .env to enable them.'
         );
         return owner_id;
     }
 
     try {
         const user = await client.users.fetch(owner_id);
-        console.log(`Owner scan notifications enabled for ${user.tag} (${owner_id}).`);
+        console.log(`Owner scan failure notifications enabled for ${user.tag} (${owner_id}).`);
     } catch (error) {
-        console.log(`Owner scan notifications enabled for ${owner_id}.`);
+        console.log(`Owner scan failure notifications enabled for ${owner_id}.`);
     }
 
     return owner_id;
@@ -90,130 +90,33 @@ async function notify_owner(embed) {
     return { dm, log };
 }
 
-async function update_owner_notification(state, embed) {
-    let dm = state?.dm || null;
-    let log = state?.log || null;
-
-    if (dm) {
-        try {
-            await dm.edit({ embeds: [embed] });
-        } catch (error) {
-            console.warn('Could not edit the owner DM:', error.message);
-            dm = await send_dm(embed);
-        }
-    } else {
-        dm = await send_dm(embed);
-    }
-
-    if (OWNER_LOG_CHANNEL_ID) {
-        if (log) {
-            try {
-                await log.edit({
-                    content: owner_id ? `<@${owner_id}>` : undefined,
-                    embeds: [embed],
-                    allowedMentions: owner_id ? { users: [owner_id] } : { parse: [] },
-                });
-            } catch (error) {
-                console.warn('Could not edit the owner log message:', error.message);
-                log = await send_log(embed);
-            }
-        } else {
-            log = await send_log(embed);
-        }
-    }
-
-    return { dm, log };
-}
-
-function get_scan_context(interaction) {
-    return {
-        user_tag: interaction.user.tag || interaction.user.username || 'unknown',
-        user_id: interaction.user.id,
-        guild_name: interaction.guild?.name || 'unknown',
-        guild_id: interaction.guild?.id || 'unknown',
-        channel_name: interaction.channel?.name || 'unknown',
-        channel_id: interaction.channel?.id || 'unknown',
-    };
-}
-
-function build_owner_scan_embed(
-    kind,
-    lang,
-    summary = null,
-    context = null,
-    reason_key = null,
-    error_message = null
-) {
-    const embed = new EmbedBuilder().setColor('#8b5cf6').setTimestamp();
-
-    const context_fields = context
-        ? [
-              {
-                  name: t('ownerScanUser', lang),
-                  value: `${context.user_tag} (${context.user_id})`,
-                  inline: true,
-              },
-              {
-                  name: t('ownerScanGuild', lang),
-                  value: `${context.guild_name} (${context.guild_id})`,
-                  inline: true,
-              },
-              {
-                  name: t('ownerScanChannel', lang),
-                  value: `${context.channel_name} (${context.channel_id})`,
-                  inline: true,
-              },
-          ]
-        : [];
-
-    if (kind === 'blocked') {
-        return embed
-            .setColor('#ef4444')
-            .setTitle(t('ownerScanBlockedTitle', lang))
-            .setDescription(t('ownerScanBlockedDesc', lang))
-            .addFields(
-                ...context_fields,
-                {
-                    name: t('ownerScanReason', lang),
-                    value: t(reason_key || 'scanInProgress', lang),
-                    inline: false,
-                }
-            );
-    }
-
-    if (kind === 'started') {
-        return embed
-            .setTitle(t('ownerScanStartedTitle', lang))
-            .setDescription(t('ownerScanStartedDesc', lang))
-            .addFields(...context_fields);
-    }
-
-    if (kind === 'failed') {
-        return embed
-            .setColor('#ef4444')
-            .setTitle(t('ownerScanFailedTitle', lang))
-            .setDescription(t('ownerScanFailedDesc', lang))
-            .addFields(
-                ...context_fields,
-                {
-                    name: t('ownerScanReason', lang),
-                    value: truncate(error_message || t('scanError', lang), 500),
-                    inline: false,
-                }
-            );
-    }
-
-    const errors = summary && Array.isArray(summary.errors) ? summary.errors.length : 0;
+function summary_fields(summary) {
+    const errors = summary && Array.isArray(summary.errors) ? summary.errors : [];
     const duration_seconds =
         summary && Number.isFinite(summary.duration_ms)
             ? Math.max(1, Math.round(summary.duration_ms / 1000))
             : 0;
 
-    return embed
-        .setTitle(t('ownerScanFinishedTitle', lang))
-        .setDescription(t('ownerScanFinishedDesc', lang))
+    return {
+        duration_seconds,
+        new_deals: summary ? summary.new_deals : 0,
+        messages_sent: summary ? summary.messages_sent : 0,
+        errors,
+    };
+}
+
+function build_scan_failure_embed(summary) {
+    const lang = 'en';
+    const { duration_seconds, new_deals, messages_sent, errors } = summary_fields(summary);
+    const error_details = errors
+        .map((error) => `- ${String(error)}`)
+        .join('\n');
+
+    const embed = new EmbedBuilder()
+        .setColor('#ef4444')
+        .setTitle(t('ownerScanFailureTitle', lang))
+        .setDescription(t('ownerScanFailureDesc', lang))
         .addFields(
-            ...context_fields,
             {
                 name: t('ownerScanDuration', lang),
                 value: `${duration_seconds}s`,
@@ -221,26 +124,64 @@ function build_owner_scan_embed(
             },
             {
                 name: t('ownerScanNewDeals', lang),
-                value: String(summary ? summary.new_deals : 0),
+                value: String(new_deals),
                 inline: true,
             },
             {
                 name: t('ownerScanSent', lang),
-                value: String(summary ? summary.messages_sent : 0),
+                value: String(messages_sent),
                 inline: true,
             },
             {
                 name: t('ownerScanErrors', lang),
-                value: String(errors),
+                value: String(errors.length),
                 inline: true,
             }
-        );
+        )
+        .setTimestamp();
+
+    if (error_details) {
+        embed.addFields({
+            name: t('ownerScanErrorDetails', lang),
+            value: truncate(error_details, 1000),
+            inline: false,
+        });
+    }
+
+    return embed;
+}
+
+function build_scan_recovery_embed(summary) {
+    const lang = 'en';
+    const { duration_seconds, new_deals, messages_sent } = summary_fields(summary);
+
+    return new EmbedBuilder()
+        .setColor('#22c55e')
+        .setTitle(t('ownerScanRecoveryTitle', lang))
+        .setDescription(t('ownerScanRecoveryDesc', lang))
+        .addFields(
+            {
+                name: t('ownerScanDuration', lang),
+                value: `${duration_seconds}s`,
+                inline: true,
+            },
+            {
+                name: t('ownerScanNewDeals', lang),
+                value: String(new_deals),
+                inline: true,
+            },
+            {
+                name: t('ownerScanSent', lang),
+                value: String(messages_sent),
+                inline: true,
+            }
+        )
+        .setTimestamp();
 }
 
 module.exports = {
     resolve_owner_id,
     notify_owner,
-    update_owner_notification,
-    get_scan_context,
-    build_owner_scan_embed,
+    build_scan_failure_embed,
+    build_scan_recovery_embed,
 };

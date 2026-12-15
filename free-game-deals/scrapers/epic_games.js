@@ -41,12 +41,16 @@ function get_active_promotion(game, now_ms) {
     return null;
 }
 
-async function scrape_epic() {
+async function scrape_epic(options = {}) {
     const found = new Map();
     let complete = true;
 
     try {
-        const response = await fetch_with_retry(EPIC_URL);
+        const response = await fetch_with_retry(
+            EPIC_URL,
+            { timeout: options.timeout || 15000 },
+            options.attempts || 3
+        );
         const elements = response.data?.data?.Catalog?.searchStore?.elements;
 
         if (!Array.isArray(elements)) {
@@ -100,6 +104,7 @@ async function scrape_epic() {
                     ),
                     store: 'Epic Games',
                     end_date,
+                    deal_type: 'giveaway',
                 });
             } catch (error) {
                 console.error('Epic game parse error:', error.message);

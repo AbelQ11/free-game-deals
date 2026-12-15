@@ -60,6 +60,15 @@ function build_embed(game, locale) {
     const title = truncate(clean_text(game.title, 250) || 'Unknown game', 250);
     let description = t('newGameDesc', locale).replace('{store}', game.store);
 
+    const deal_type = String(game.deal_type || '').trim().toLowerCase();
+    const fallback_label =
+        deal_type === 'discount'
+            ? t('dealTypeDiscount', locale)
+            : deal_type === 'free_weekend'
+              ? t('dealTypeFreeWeekend', locale)
+              : '';
+    if (fallback_label) description += `\n\n🏷️ ${fallback_label}`;
+
     const summary = clean_description(game.description, 900);
     if (summary) description += `\n\n${summary}`;
 
@@ -98,6 +107,7 @@ function generate_embeds(rows, locale) {
                 description: row.description,
                 store: row.store || infer_store(row.link),
                 end_date: row.end_date,
+                deal_type: row.deal_type,
             },
             locale
         )

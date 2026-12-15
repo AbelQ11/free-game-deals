@@ -161,6 +161,7 @@ function sample_deals() {
             date,
             end_date: now + 7 * 24 * 60 * 60,
             store: 'Steam',
+            deal_type: 'giveaway',
         },
         {
             id: 'dev_epic_active',
@@ -172,6 +173,7 @@ function sample_deals() {
             date,
             end_date: now + 3 * 24 * 60 * 60,
             store: 'Epic Games',
+            deal_type: 'giveaway',
         },
         {
             id: 'dev_gog_active',
@@ -183,6 +185,7 @@ function sample_deals() {
             date,
             end_date: now + 14 * 24 * 60 * 60,
             store: 'GOG',
+            deal_type: 'discount',
         },
         {
             id: 'dev_steam_expired',
@@ -194,6 +197,7 @@ function sample_deals() {
             date,
             end_date: now - 24 * 60 * 60,
             store: 'Steam',
+            deal_type: 'giveaway',
         },
     ];
 }
@@ -213,8 +217,8 @@ async function seed_dev_database(db, force = false) {
         await run_exec(
             db,
             `INSERT INTO sent_deals
-                (id, title, thumb, link, description, date, end_date, store, notified)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
+                (id, title, thumb, link, description, date, end_date, store, deal_type, notified)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
              ON CONFLICT(id) DO UPDATE SET
                 title = excluded.title,
                 thumb = excluded.thumb,
@@ -223,6 +227,7 @@ async function seed_dev_database(db, force = false) {
                 date = excluded.date,
                 end_date = excluded.end_date,
                 store = excluded.store,
+                deal_type = excluded.deal_type,
                 notified = 1`,
             [
                 deal.id,
@@ -233,6 +238,7 @@ async function seed_dev_database(db, force = false) {
                 deal.date,
                 String(deal.end_date),
                 deal.store,
+                deal.deal_type || null,
             ]
         );
     }

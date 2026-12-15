@@ -21,7 +21,6 @@ const { Client, GatewayIntentBits } = require('discord.js');
 
 const { open_database } = require('../lib/db');
 
-const SCAN_COOLDOWN = 15 * 60 * 1000;
 const SCAN_INTERVAL = 30 * 60 * 1000;
 const MAX_EMBEDS_PER_MESSAGE = 10;
 const CLIENT_ID = process.env.CLIENT_ID;
@@ -51,7 +50,6 @@ module.exports = {
     CLIENT_ID,
     BASE_URL,
     DB_NAME,
-    SCAN_COOLDOWN,
     SCAN_INTERVAL,
     MAX_EMBEDS_PER_MESSAGE,
 };

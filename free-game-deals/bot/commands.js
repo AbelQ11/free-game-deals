@@ -19,24 +19,14 @@ const {
     PermissionsBitField,
     REST,
     Routes,
-    SlashCommandBuilder,
     MessageFlags,
 } = require('discord.js');
 
-const { db, CLIENT_ID, SCAN_COOLDOWN } = require('./context');
+const { db, CLIENT_ID } = require('./context');
 const { run_query, run_exec } = require('../lib/db');
 const { t, ACTIVE_DEALS_SQL, generate_embeds } = require('./embeds');
-const {
-    get_last_manual_scan_time,
-    set_last_manual_scan_time,
-} = require('./settings');
-const { scan_loop, is_scan_running } = require('./scan');
-const {
-    notify_owner,
-    update_owner_notification,
-    get_scan_context,
-    build_owner_scan_embed,
-} = require('./owner');
+const { get_store_option } = require('./roles');
+const { build_commands } = require('./command-definitions');
 
 async function register_commands() {
     if (!CLIENT_ID) {
@@ -44,58 +34,9 @@ async function register_commands() {
         return;
     }
 
-    const commands = [
-        new SlashCommandBuilder().setName('list').setDescription('See the latest free games'),
-        new SlashCommandBuilder().setName('scan').setDescription('Admin: Force a scan'),
-        new SlashCommandBuilder()
-            .setName('lang')
-            .setDescription('Admin: Set the bot language for this server')
-            .addStringOption((option) =>
-                option
-                    .setName('language')
-                    .setDescription('Select the language')
-                    .setRequired(true)
-                    .addChoices(
-                        { name: 'English', value: 'en' },
-                        { name: 'Français', value: 'fr' },
-                        { name: 'Español', value: 'es' },
-                        { name: 'Português', value: 'pt' },
-                        { name: 'Deutsch', value: 'de' },
-                        { name: 'Italiano', value: 'it' },
-                        { name: 'Русский', value: 'ru' }
-                    )
-            ),
-        new SlashCommandBuilder()
-            .setName('role')
-            .setDescription('Admin: Set a custom role to ping instead of @everyone')
-            .addRoleOption((option) =>
-                option.setName('ping_role').setDescription('The role to ping').setRequired(true)
-            ),
-        new SlashCommandBuilder()
-            .setName('toggle')
-            .setDescription('Admin: Enable or disable alerts for a specific store')
-            .addStringOption((option) =>
-                option
-                    .setName('store')
-                    .setDescription('Store to toggle')
-                    .setRequired(true)
-                    .addChoices(
-                        { name: 'Steam', value: 'steam_on' },
-                        { name: 'Epic Games', value: 'epic_on' },
-                        { name: 'GOG', value: 'gog_on' }
-                    )
-            )
-            .addBooleanOption((option) =>
-                option
-                    .setName('enabled')
-                    .setDescription('True to receive games, False to ignore')
-                    .setRequired(true)
-            ),
-    ].map((command) => command.toJSON());
-
     const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
     try {
-        await rest.put(Routes.applicationCommands(CLIENT_ID), { body: commands });
+        await rest.put(Routes.applicationCommands(CLIENT_ID), { body: build_commands() });
     } catch (error) {
         // A temporary command-registration failure must not take the bot down.
         console.error('Slash command registration failed:', error.message);
@@ -126,7 +67,6 @@ async function handle_interaction(interaction) {
         );
     }
 
-    const owner_context = get_scan_context(interaction);
     const build_embeds = (rows) => generate_embeds(rows, user_lang);
 
     // /list
@@ -148,118 +88,9 @@ async function handle_interaction(interaction) {
         } catch (error) {
             console.error('/list error:', error);
             await interaction.reply({
-                content: t('scanError', user_lang),
+                content: t('commandError', user_lang),
                 flags: MessageFlags.Ephemeral,
             });
-        }
-        return;
-    }
-
-    // /scan
-    if (interaction.commandName === 'scan') {
-        if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)) {
-            await interaction.reply({
-                content: t('adminOnly', user_lang),
-                flags: MessageFlags.Ephemeral,
-            });
-            await notify_owner(
-                build_owner_scan_embed(
-                    'blocked',
-                    user_lang,
-                    null,
-                    owner_context,
-                    'ownerScanNoPermission'
-                )
-            );
-            return;
-        }
-
-        const now = Date.now();
-        const last_manual_scan = await get_last_manual_scan_time();
-        const time_left = last_manual_scan + SCAN_COOLDOWN - now;
-
-        if (time_left > 0) {
-            const minutes = Math.floor(time_left / 60000);
-            const seconds = Math.floor((time_left % 60000) / 1000);
-            const wait_msg = t('scanCooldown', user_lang)
-                .replace('{min}', minutes)
-                .replace('{sec}', seconds);
-            await interaction.reply({
-                content: wait_msg,
-                flags: MessageFlags.Ephemeral,
-            });
-            await notify_owner(
-                build_owner_scan_embed(
-                    'blocked',
-                    user_lang,
-                    null,
-                    owner_context,
-                    'ownerScanCooldown'
-                )
-            );
-            return;
-        }
-
-        if (is_scan_running()) {
-            await interaction.reply({
-                content: t('scanInProgress', user_lang),
-                flags: MessageFlags.Ephemeral,
-            });
-            await notify_owner(
-                build_owner_scan_embed(
-                    'blocked',
-                    user_lang,
-                    null,
-                    owner_context,
-                    'scanInProgress'
-                )
-            );
-            return;
-        }
-
-        await interaction.reply({ content: t('scanStart', user_lang) });
-
-        let notification = null;
-        try {
-            await set_last_manual_scan_time(now);
-            notification = await notify_owner(
-                build_owner_scan_embed('started', user_lang, null, owner_context)
-            );
-            const summary = await scan_loop();
-            await update_owner_notification(
-                notification,
-                build_owner_scan_embed('finished', user_lang, summary, owner_context)
-            );
-            const rows = await run_query(
-                db,
-                ACTIVE_DEALS_SQL,
-                [Math.floor(Date.now() / 1000)]
-            );
-
-            if (rows.length > 0) {
-                await interaction.editReply({
-                    content: `${t('scanDone', user_lang)}\n\n${t('lastGames', user_lang)}`,
-                    embeds: build_embeds(rows),
-                });
-            } else {
-                await interaction.editReply({
-                    content: `${t('scanDone', user_lang)}\n\n${t('noGamesMemory', user_lang)}`,
-                });
-            }
-        } catch (error) {
-            console.error('Manual Scan error:', error);
-            await update_owner_notification(
-                notification,
-                build_owner_scan_embed(
-                    'failed',
-                    user_lang,
-                    null,
-                    owner_context,
-                    'scanError',
-                    error.message
-                )
-            );
-            await interaction.editReply({ content: t('scanError', user_lang) });
         }
         return;
     }
@@ -283,7 +114,7 @@ async function handle_interaction(interaction) {
                 [interaction.guild.id, selected_lang]
             );
             await interaction.reply({
-                content: t('langUpdated', selected_lang),
+                content: t('langUpdated', user_lang),
                 flags: MessageFlags.Ephemeral,
             });
         } catch (error) {
@@ -309,34 +140,38 @@ async function handle_interaction(interaction) {
 
         if (!role) {
             return interaction.reply({
-                content: t('scanError', user_lang),
+                content: t('commandError', user_lang),
                 flags: MessageFlags.Ephemeral,
             });
         }
+
+        const is_everyone = role.id === interaction.guild.id;
+        const stored_role = is_everyone ? 'everyone' : role.id;
+        const display_role = is_everyone ? '@everyone' : `<@&${role.id}>`;
 
         try {
             await run_exec(
                 db,
                 `INSERT INTO guild_settings (guild_id, ping_role) VALUES (?, ?)
                  ON CONFLICT(guild_id) DO UPDATE SET ping_role = excluded.ping_role`,
-                [interaction.guild.id, role.id]
+                [interaction.guild.id, stored_role]
             );
             await interaction.reply({
-                content: t('roleUpdated', user_lang).replace('{role}', `<@&${role.id}>`),
+                content: t('roleUpdated', user_lang).replace('{role}', display_role),
                 flags: MessageFlags.Ephemeral,
             });
         } catch (error) {
             console.error('/role error:', error);
             await interaction.reply({
-                content: t('scanError', user_lang),
+                content: t('commandError', user_lang),
                 flags: MessageFlags.Ephemeral,
             });
         }
         return;
     }
 
-    // /toggle
-    if (interaction.commandName === 'toggle') {
+    // /storerole
+    if (interaction.commandName === 'storerole') {
         if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)) {
             return interaction.reply({
                 content: t('adminOnly', user_lang),
@@ -344,13 +179,20 @@ async function handle_interaction(interaction) {
             });
         }
 
-        const store = interaction.options.getString('store');
-        const enabled = interaction.options.getBoolean('enabled') ? 1 : 0;
-
-        const ALLOWED_STORE_COLUMNS = ['steam_on', 'epic_on', 'gog_on'];
-        if (!ALLOWED_STORE_COLUMNS.includes(store)) {
+        const store_option = get_store_option(interaction.options.getString('store'));
+        if (!store_option) {
             return interaction.reply({
-                content: t('adminOnly', user_lang),
+                content: t('storeUnknown', user_lang),
+                flags: MessageFlags.Ephemeral,
+            });
+        }
+
+        const clear = interaction.options.getBoolean('clear') === true;
+        const role = interaction.options.getRole('role');
+
+        if (!clear && !role) {
+            return interaction.reply({
+                content: t('storeRoleMissingRole', user_lang),
                 flags: MessageFlags.Ephemeral,
             });
         }
@@ -361,22 +203,104 @@ async function handle_interaction(interaction) {
                 'INSERT INTO guild_settings (guild_id) VALUES (?) ON CONFLICT(guild_id) DO NOTHING',
                 [interaction.guild.id]
             );
+
+            if (clear) {
+                await run_exec(
+                    db,
+                    `UPDATE guild_settings SET ${store_option.column} = NULL WHERE guild_id = ?`,
+                    [interaction.guild.id]
+                );
+                await interaction.reply({
+                    content: t('storeRoleCleared', user_lang).replace(
+                        '{store}',
+                        store_option.name
+                    ),
+                    flags: MessageFlags.Ephemeral,
+                });
+                return;
+            }
+
+            const is_everyone = role.id === interaction.guild.id;
+            const stored_role = is_everyone ? 'everyone' : role.id;
+            const display_role = is_everyone ? '@everyone' : `<@&${role.id}>`;
+
             await run_exec(
                 db,
-                `UPDATE guild_settings SET ${store} = ? WHERE guild_id = ?`,
+                `UPDATE guild_settings SET ${store_option.column} = ? WHERE guild_id = ?`,
+                [stored_role, interaction.guild.id]
+            );
+            await interaction.reply({
+                content: t('storeRoleUpdated', user_lang)
+                    .replace('{store}', store_option.name)
+                    .replace('{role}', display_role),
+                flags: MessageFlags.Ephemeral,
+            });
+        } catch (error) {
+            console.error('/storerole error:', error);
+            await interaction.reply({
+                content: t('commandError', user_lang),
+                flags: MessageFlags.Ephemeral,
+            });
+        }
+        return;
+    }
+
+    // /store
+    if (interaction.commandName === 'store') {
+        if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)) {
+            return interaction.reply({
+                content: t('adminOnly', user_lang),
+                flags: MessageFlags.Ephemeral,
+            });
+        }
+
+        const store_value = interaction.options.getString('store');
+        const enabled = interaction.options.getBoolean('enabled') ? 1 : 0;
+        const status = enabled ? 'ON' : 'OFF';
+
+        try {
+            await run_exec(
+                db,
+                'INSERT INTO guild_settings (guild_id) VALUES (?) ON CONFLICT(guild_id) DO NOTHING',
+                [interaction.guild.id]
+            );
+
+            if (store_value === 'all') {
+                await run_exec(
+                    db,
+                    'UPDATE guild_settings SET steam_on = ?, epic_on = ?, gog_on = ? WHERE guild_id = ?',
+                    [enabled, enabled, enabled, interaction.guild.id]
+                );
+                await interaction.reply({
+                    content: t('storeAllUpdated', user_lang).replace('{status}', status),
+                    flags: MessageFlags.Ephemeral,
+                });
+                return;
+            }
+
+            const store_option = get_store_option(store_value);
+            if (!store_option) {
+                return interaction.reply({
+                    content: t('storeUnknown', user_lang),
+                    flags: MessageFlags.Ephemeral,
+                });
+            }
+
+            await run_exec(
+                db,
+                `UPDATE guild_settings SET ${store_option.enabled_column} = ? WHERE guild_id = ?`,
                 [enabled, interaction.guild.id]
             );
-            const status = enabled ? 'ON' : 'OFF';
             await interaction.reply({
-                content: t('toggleUpdated', user_lang)
-                    .replace('{store}', store)
+                content: t('storeUpdated', user_lang)
+                    .replace('{store}', store_option.name)
                     .replace('{status}', status),
                 flags: MessageFlags.Ephemeral,
             });
         } catch (error) {
-            console.error('/toggle error:', error);
+            console.error('/store error:', error);
             await interaction.reply({
-                content: t('scanError', user_lang),
+                content: t('commandError', user_lang),
                 flags: MessageFlags.Ephemeral,
             });
         }

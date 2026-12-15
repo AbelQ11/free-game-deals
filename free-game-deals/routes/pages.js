@@ -35,9 +35,27 @@ const {
     set_lang_headers,
     apply_page_meta,
     render_collection_page,
+    render_ending_soon_section,
+    render_not_found_page,
     lang_url,
     LANGUAGES,
 } = require('../lib/render');
+const { get_chuck_joke } = require('../lib/chuck');
+const { ensure_deal_description } = require('../lib/descriptions');
+
+const ADS_TXT = 'google.com, pub-7079129901617673, DIRECT, f08c47fec0942fa0\n';
+const ARCHIVE_PAGE_SIZE = 24;
+
+async function send_not_found(req, res) {
+    const lang = get_request_lang(req);
+    set_lang_headers(req, res, lang);
+    const joke = await get_chuck_joke(lang);
+    res.status(404);
+    res.set('Content-Type', 'text/html; charset=utf-8');
+    res.set('Cache-Control', 'no-cache');
+    res.set('X-Robots-Tag', 'noindex, follow');
+    res.send(render_not_found_page(lang, joke));
+}
 
 function register_page_routes(app, { db, run_query, run_get }) {
     const sitemap_limiter = rateLimit({
@@ -124,6 +142,13 @@ function register_page_routes(app, { db, run_query, run_get }) {
                     '0.8'
                 );
                 xml += sitemap_entry('/free-games/gog', last_mod_date, 'daily', '0.8');
+                xml += sitemap_entry(
+                    '/free-games/ending-soon',
+                    last_mod_date,
+                    'daily',
+                    '0.8'
+                );
+                xml += sitemap_entry('/archive', last_mod_date, 'weekly', '0.5');
                 xml += sitemap_entry('/stats', last_mod_date, 'daily', '0.7');
 
                 for (const row of rows) {
@@ -156,6 +181,12 @@ function register_page_routes(app, { db, run_query, run_get }) {
         res.send(
             `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth/\nDisallow: /dashboard\nSitemap: ${BASE_URL}/sitemap.xml\n`
         );
+    });
+
+    app.get('/ads.txt', (req, res) => {
+        res.set('Content-Type', 'text/plain; charset=utf-8');
+        res.set('Cache-Control', 'public, max-age=86400');
+        res.send(ADS_TXT);
     });
 
     app.get('/feed.xml', sitemap_limiter, (req, res, next) => {
@@ -258,20 +289,42 @@ function register_page_routes(app, { db, run_query, run_get }) {
     });
 
     app.get('/', (req, res, next) => {
-        run_query(
-            db,
-            `SELECT id, title, thumb, link, description, date, end_date, store
-             FROM sent_deals
-             WHERE ${ACTIVE_DEALS_WHERE}
-             ORDER BY date DESC
-             LIMIT 12`,
-            [Math.floor(Date.now() / 1000)]
-        )
-            .then((rows) => {
+        const now = Math.floor(Date.now() / 1000);
+        Promise.all([
+            run_query(
+                db,
+                `SELECT id, title, thumb, link, description, date, end_date, store, deal_type
+                 FROM sent_deals
+                 WHERE ${ACTIVE_DEALS_WHERE}
+                 ORDER BY date DESC
+                 LIMIT 12`,
+                [now]
+            ),
+            run_query(
+                db,
+                `SELECT id, title, thumb, link, description, date, end_date, store, deal_type
+                 FROM sent_deals
+                 WHERE ${ACTIVE_DEALS_WHERE}
+                   AND end_date IS NOT NULL
+                   AND end_date != ''
+                   AND end_date != 'null'
+                   AND CAST(end_date AS INTEGER) > ?
+                 ORDER BY CAST(end_date AS INTEGER) ASC
+                 LIMIT 4`,
+                [now, now]
+            ),
+        ])
+            .then(([rows, ending_soon_rows]) => {
                 const lang = get_request_lang(req);
                 set_lang_headers(req, res, lang);
+                const ending_soon_html = render_ending_soon_section(ending_soon_rows, lang);
                 const html = apply_page_meta(
-                    get_index_html(render_game_cards(rows, lang), lang, rows),
+                    get_index_html(
+                        render_game_cards(rows, lang),
+                        lang,
+                        rows,
+                        ending_soon_html
+                    ),
                     {
                         lang,
                         path: '/',
@@ -340,7 +393,7 @@ function register_page_routes(app, { db, run_query, run_get }) {
 
             run_query(
                 db,
-                `SELECT id, title, thumb, link, description, date, end_date, store
+                `SELECT id, title, thumb, link, description, date, end_date, store, deal_type
                  FROM sent_deals
                  WHERE store = ? AND ${ACTIVE_DEALS_WHERE}
                  ORDER BY date DESC
@@ -372,7 +425,7 @@ function register_page_routes(app, { db, run_query, run_get }) {
 
         run_query(
             db,
-            `SELECT id, title, thumb, link, description, date, end_date, store
+            `SELECT id, title, thumb, link, description, date, end_date, store, deal_type
              FROM sent_deals
              WHERE ${ACTIVE_DEALS_WHERE}
              ORDER BY date DESC
@@ -397,23 +450,125 @@ function register_page_routes(app, { db, run_query, run_get }) {
             .catch((error) => next(error));
     });
 
+    app.get('/free-games/ending-soon', (req, res, next) => {
+        const lang = get_request_lang(req);
+        set_lang_headers(req, res, lang);
+        const now = Math.floor(Date.now() / 1000);
+
+        run_query(
+            db,
+            `SELECT id, title, thumb, link, description, date, end_date, store, deal_type
+             FROM sent_deals
+             WHERE ${ACTIVE_DEALS_WHERE}
+               AND end_date IS NOT NULL
+               AND end_date != ''
+               AND end_date != 'null'
+               AND CAST(end_date AS INTEGER) > ?
+             ORDER BY CAST(end_date AS INTEGER) ASC
+             LIMIT 100`,
+            [now, now]
+        )
+            .then((rows) => {
+                res.set('Content-Type', 'text/html; charset=utf-8');
+                res.set('Cache-Control', 'no-cache');
+                res.send(
+                    render_collection_page({
+                        lang,
+                        path: '/free-games/ending-soon',
+                        title_key: 'endingSoonLandingTitle',
+                        description_key: 'endingSoonLandingDescription',
+                        heading_key: 'endingSoonLandingTitle',
+                        intro_key: 'endingSoonLandingIntro',
+                        rows,
+                    })
+                );
+            })
+            .catch((error) => next(error));
+    });
+
+    app.get('/archive', (req, res, next) => {
+        const lang = get_request_lang(req);
+        set_lang_headers(req, res, lang);
+        const now = Math.floor(Date.now() / 1000);
+        const requested_page = Number.parseInt(req.query.page, 10);
+        const requested = Number.isFinite(requested_page) && requested_page > 0
+            ? requested_page
+            : 1;
+
+        run_get(
+            db,
+            `SELECT COUNT(*) AS count FROM sent_deals
+             WHERE end_date IS NOT NULL
+               AND end_date != ''
+               AND end_date != 'null'
+               AND CAST(end_date AS INTEGER) <= ?`,
+            [now]
+        )
+            .then((count_row) => {
+                const total = Number(count_row?.count) || 0;
+                const total_pages = Math.max(1, Math.ceil(total / ARCHIVE_PAGE_SIZE));
+                const page = Math.min(requested, total_pages);
+                const offset = (page - 1) * ARCHIVE_PAGE_SIZE;
+                const path = page > 1 ? `/archive?page=${page}` : '/archive';
+
+                return run_query(
+                    db,
+                    `SELECT id, title, thumb, link, description, date, end_date, store, deal_type
+                     FROM sent_deals
+                     WHERE end_date IS NOT NULL
+                       AND end_date != ''
+                       AND end_date != 'null'
+                       AND CAST(end_date AS INTEGER) <= ?
+                     ORDER BY CAST(end_date AS INTEGER) DESC, date DESC
+                     LIMIT ? OFFSET ?`,
+                    [now, ARCHIVE_PAGE_SIZE, offset]
+                ).then((rows) => {
+                    res.set('Content-Type', 'text/html; charset=utf-8');
+                    res.set('Cache-Control', 'no-cache');
+                    res.send(
+                        render_collection_page({
+                            lang,
+                            path,
+                            title_key: 'archivePageTitle',
+                            description_key: 'archiveMetaDescription',
+                            heading_key: 'archiveLandingTitle',
+                            intro_key: 'archiveIntro',
+                            rows,
+                            archive: true,
+                            pagination: {
+                                page,
+                                total_pages,
+                                path_base: '/archive',
+                            },
+                        })
+                    );
+                });
+            })
+            .catch((error) => next(error));
+    });
+
     app.get('/deal/:id', (req, res, next) => {
         const deal_id = String(req.params.id || '');
         if (!/^[A-Za-z0-9_-]{1,120}$/.test(deal_id)) {
-            return res.status(404).type('text/plain').send('Not found');
+            return send_not_found(req, res).catch(next);
         }
 
         run_get(
             db,
-            `SELECT id, title, thumb, link, description, date, end_date, store
+            `SELECT id, title, thumb, link, description, date, end_date, store, deal_type
              FROM sent_deals
              WHERE id = ?`,
             [deal_id]
         )
-            .then((row) => {
-                if (!row) return res.status(404).type('text/plain').send('Not found');
+            .then(async (row) => {
+                if (!row) return send_not_found(req, res);
 
-                return run_query(
+                if (!clean_description(row.description)) {
+                    const description = await ensure_deal_description(db, row);
+                    if (description) row.description = description;
+                }
+
+                const related = await run_query(
                     db,
                     `SELECT id, title, thumb, link, date, end_date, store
                      FROM sent_deals
@@ -421,16 +576,16 @@ function register_page_routes(app, { db, run_query, run_get }) {
                      ORDER BY date DESC
                      LIMIT 6`,
                     [deal_id, Math.floor(Date.now() / 1000)]
-                ).then((related) => {
-                    const lang = get_request_lang(req);
-                    set_lang_headers(req, res, lang);
-                    res.set('Content-Type', 'text/html; charset=utf-8');
-                    res.set('Cache-Control', 'no-cache');
-                    res.send(render_deal_page(row, related, lang));
-                });
+                );
+
+                const lang = get_request_lang(req);
+                set_lang_headers(req, res, lang);
+                res.set('Content-Type', 'text/html; charset=utf-8');
+                res.set('Cache-Control', 'no-cache');
+                res.send(render_deal_page(row, related, lang));
             })
             .catch((error) => next(error));
     });
 }
 
-module.exports = { register_page_routes };
+module.exports = { register_page_routes, send_not_found, ADS_TXT };

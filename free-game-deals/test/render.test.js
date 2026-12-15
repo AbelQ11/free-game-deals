@@ -1,7 +1,19 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const { deal_is_active, clamp_text, escape_html, escape_xml } = require('../lib/render');
+const {
+    deal_is_active,
+    clamp_text,
+    escape_html,
+    escape_xml,
+    deal_type_fallback_key,
+    deal_type_fallback_label,
+    render_deal_page,
+    render_ending_soon_section,
+    render_collection_page,
+    render_pagination,
+    render_not_found_page,
+} = require('../lib/render');
 
 test('deal_is_active handles missing, future and past end dates', () => {
     assert.equal(deal_is_active({ end_date: null }), true);
@@ -27,4 +39,120 @@ test('escape_html escapes dangerous characters', () => {
 
 test('escape_xml escapes apostrophes for feeds', () => {
     assert.equal(escape_xml("Tom & Jerry's <game>"), 'Tom &amp; Jerry&apos;s &lt;game&gt;');
+});
+
+
+test('deal type fallback labels only appear for non-standard deal types', () => {
+    assert.equal(deal_type_fallback_key({ deal_type: 'giveaway' }), '');
+    assert.equal(deal_type_fallback_key({ deal_type: null }), '');
+    assert.equal(deal_type_fallback_key({ deal_type: 'discount' }), 'dealTypeDiscount');
+    assert.equal(
+        deal_type_fallback_key({ deal_type: 'free_weekend' }),
+        'dealTypeFreeWeekend'
+    );
+    assert.equal(deal_type_fallback_label({ deal_type: 'giveaway' }, 'en'), '');
+    assert.equal(deal_type_fallback_label({ deal_type: 'discount' }, 'en'), '100% off');
+});
+
+test('render_ending_soon_section renders cards and the full page link', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const html = render_ending_soon_section(
+        [
+            {
+                id: 'steam_1',
+                title: 'Soon Game',
+                link: 'https://store.steampowered.com/app/1',
+                store: 'Steam',
+                date: '2026-12-15 10:00',
+                end_date: String(now + 3600),
+                deal_type: 'giveaway',
+            },
+        ],
+        'en'
+    );
+
+    assert.match(html, /Ending soon/);
+    assert.match(html, /Soon Game/);
+    assert.match(html, /free-games\/ending-soon/);
+});
+
+test('render_collection_page marks archive cards as past deals', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const html = render_collection_page({
+        lang: 'en',
+        path: '/archive',
+        title_key: 'archivePageTitle',
+        description_key: 'archiveMetaDescription',
+        heading_key: 'archiveLandingTitle',
+        intro_key: 'archiveIntro',
+        rows: [
+            {
+                id: 'steam_old',
+                title: 'Old Game',
+                link: 'https://store.steampowered.com/app/2',
+                store: 'Steam',
+                date: '2026-12-01 10:00',
+                end_date: String(now - 3600),
+                deal_type: 'giveaway',
+            },
+        ],
+        archive: true,
+        pagination: { page: 1, total_pages: 1, path_base: '/archive' },
+    });
+
+    assert.match(html, /PAST DEALS/);
+    assert.match(html, /Past deal/);
+    assert.match(html, /card--archive/);
+    assert.match(html, /Old Game/);
+});
+
+test('render_pagination links to previous and next pages', () => {
+    const html = render_pagination({
+        page: 2,
+        total_pages: 3,
+        path_base: '/archive',
+        lang: 'en',
+    });
+
+    assert.match(html, /rel="prev" href="[^"]*\/archive"/);
+    assert.match(html, /page=3/);
+    assert.match(html, /Page 2 of 3/);
+    assert.equal(render_pagination({ page: 1, total_pages: 1, path_base: '/archive' }), '');
+});
+
+test('render_not_found_page escapes the joke and uses the requested language', () => {
+    const html = render_not_found_page('fr', 'Chuck <test> & co');
+
+    assert.match(html, /<html lang="fr"/);
+    assert.match(html, /Chuck &lt;test&gt; &amp; co/);
+    assert.match(html, /noindex, follow/);
+});
+
+
+test('render_deal_page renders the sanitized game description and keeps JSON-LD safe', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const html = render_deal_page(
+        {
+            id: 'steam_42',
+            title: 'Test Game',
+            thumb: null,
+            link: 'https://store.steampowered.com/app/42',
+            description:
+                '<script>alert(1)</script><img src=x onerror="alert(2)"><b>Save the &lt;world&gt; &amp; friends</b>',
+            date: '2026-12-15 10:00',
+            end_date: String(now + 3600),
+            store: 'Steam',
+            deal_type: 'giveaway',
+        },
+        [],
+        'en'
+    );
+
+    assert.match(html, /data-game-description="true"/);
+    assert.match(html, /Save the &lt;world&gt; &amp; friends/);
+    assert.doesNotMatch(html, /alert\([12]\)/);
+    assert.match(
+        html,
+        /"description":"Save the \\u003cworld\\u003e \\u0026 friends"/
+    );
 });

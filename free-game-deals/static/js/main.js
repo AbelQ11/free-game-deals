@@ -228,6 +228,15 @@ function has_end_date(game) {
     return Boolean(game && game.end_date && game.end_date !== 'null');
 }
 
+function deal_type_fallback_key(game) {
+    const deal_type = String(game && game.deal_type ? game.deal_type : '')
+        .trim()
+        .toLowerCase();
+    if (deal_type === 'discount') return 'dealTypeDiscount';
+    if (deal_type === 'free_weekend') return 'dealTypeFreeWeekend';
+    return '';
+}
+
 function store_badge(host) {
     if (host === 'steampowered.com' || host.endsWith('.steampowered.com')) {
         return { className: 'badge badge-steam', label: 'Steam' };
@@ -336,6 +345,17 @@ function render_games() {
         info.append(title);
         if (description_text) info.appendChild(description);
         info.appendChild(date);
+
+        const fallback_key = deal_type_fallback_key(game);
+        if (fallback_key) {
+            const fallback = document.createElement('span');
+            fallback.className = 'deal-type-fallback';
+            fallback.dataset.i18n = fallback_key;
+            fallback.textContent =
+                (translations[current_lang] && translations[current_lang][fallback_key]) ||
+                (fallback_key === 'dealTypeFreeWeekend' ? 'Free weekend' : '100% off');
+            info.appendChild(fallback);
+        }
 
         if (has_end_date(game)) {
             const end = document.createElement('span');

@@ -86,7 +86,7 @@ function register_api_routes(app, { db, run_query, run_get }) {
 
         run_query(
             db,
-            `SELECT id, title, thumb, link, description, date, end_date, store
+            `SELECT id, title, thumb, link, description, date, end_date, store, deal_type
              FROM sent_deals
              WHERE ${ACTIVE_DEALS_WHERE}
              ORDER BY date DESC
@@ -108,6 +108,7 @@ function register_api_routes(app, { db, run_query, run_get }) {
                                 ? null
                                 : clean_text(row.end_date, 32),
                         store: clean_text(row.store, 32) || infer_store(link),
+                        deal_type: clean_text(row.deal_type, 32) || null,
                     };
                 });
                 res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
