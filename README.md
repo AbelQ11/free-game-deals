@@ -4,14 +4,14 @@ Free-game-deals is an automated ecosystem designed to detect paid games that tem
 
 ## Features
 
-* **Multi-Store Real-Time Scan:** Direct monitoring of Steam search pages (Scraping), the Epic Games public API, and GOG's catalog API to detect 100% discounts or $0.00 prices. GOG results are filtered to real games whose regular price is above zero, so demos, DLC and permanently free titles are ignored.
+* **Multi-Store Real-Time Scan:** Direct monitoring of Steam search pages (Scraping), the Epic Games public API, and GOG's homepage giveaway section plus catalog 100% discount filter. GOG results are filtered to real games whose regular price is above zero, so demos, DLC and permanently free titles are ignored.
 * **Game Descriptions:** Each detected game also stores a short description fetched from the Steam app details API, the Epic Games promotion API, or the GOG product API. Descriptions are shown on the website and in Discord embeds.
 * **Multi-Server Discord Notifications:** Automatically alerts all servers using the bot in a dedicated channel named `#free-games`. It features dynamic embeds (colors changing based on the store), game descriptions and localized end-date timestamps.
 * **Web Dashboard & Discord Auth:** A multilingual (EN, FR, ES, PT, DE, IT, RU) site built with Express/Node.js. Users can log in with Discord OAuth2 (`identify guilds`) to open a dashboard listing every server where they have **Manage Server** or **Administrator**, then change the bot language, the role to ping, the alert channel and the enabled stores. The dashboard also shows the bot's last scan, active games and errors, and the bot owner can launch a global scan. All settings are stored in SQLite and shared with the Discord bot.
 * **Modern Design:** Fully responsive, mobile-friendly dark theme with dynamic store badges and automatic timezone conversion for offer end dates. Uses privacy-respecting analytics via Umami.
 * **Statistics:** A `/stats` page with live counters, a per-store bar chart (history and active deals), and the top store.
 * **SEO:** Server-rendered language variants (`?lang=fr`, etc.), localized metadata and `hreflang`, store landing pages, a "free games this week" page, structured data (`ItemList`, `VideoGame`, `FAQPage`), an image sitemap, and expired deal pages kept accessible with a clear status and a link to current deals.
-* **Tested:** Node.js built-in tests cover sanitization, GOG filtering, rendering helpers and dashboard permission checks. GitHub Actions runs the test suite and a syntax check on every push/PR.
+* **Tested:** Node.js built-in tests cover sanitization, GOG filtering/giveaway parsing, rendering helpers and dashboard permission checks. GitHub Actions runs the test suite and a syntax check on every push/PR.
 * **Ad Ready:** Google AdSense support with a GDPR-friendly consent banner, the AdSense account verification meta tag on every page, optional manual ad units or Auto Ads, and an ad-blocker notice that never appears when ads are disabled or consent was rejected.
 * **Secure:** Deployed via an Nginx Reverse Proxy with HTTPS (SSL) encryption provided by Certbot, plus Helmet CSP, rate limiting, a SQLite session store, and sanitized store data.
 
