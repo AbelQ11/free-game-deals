@@ -10,6 +10,7 @@
     "start:bot": "node free_game_deals_bot.js",
     "dev": "node scripts/dev.js",
     "backfill:descriptions": "node scripts/backfill_descriptions.js",
+    "backfill:steam-thumbnails": "node scripts/backfill_steam_thumbnails.js",
     "test": "NODE_ENV=test SESSION_SECRET=0123456789abcdef0123456789abcdef CLIENT_ID=test CLIENT_SECRET=test CALLBACK_URL=http://localhost:5000/auth/discord/callback node --test"
   },
   "engines": {

@@ -86,7 +86,7 @@ app.use(
                     "'self'",
                     'data:',
                     'blob:',
-                    'https://cdn.cloudflare.steamstatic.com',
+                    'https://*.steamstatic.com',
                     'https://cdn.discordapp.com',
                     'https://images.gog-statics.com',
                     'https://cdn.jsdelivr.net',

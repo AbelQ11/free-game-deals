@@ -27,6 +27,7 @@ const {
     clean_description,
     safe_link,
     safe_image,
+    optimized_image_url,
     infer_store,
 } = require('../lib/sanitize');
 
@@ -101,7 +102,7 @@ function register_api_routes(app, { db, run_query, run_get }) {
                     return {
                         id: clean_text(row.id, 120),
                         title,
-                        thumb: safe_image(row.thumb),
+                        thumb: optimized_image_url(row.thumb, 640, 360),
                         link,
                         description:
                             description &&

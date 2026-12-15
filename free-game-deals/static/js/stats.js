@@ -55,20 +55,8 @@ function build_stats_nav() {
     const nav = document.getElementById('user-nav');
     if (!nav) return;
 
-    nav.replaceChildren();
-
-    const home = document.createElement('a');
-    home.href = '/';
-    home.className = 'nav-link';
-    home.dataset.i18n = 'homeLink';
-    home.textContent = tr('homeLink', 'Home');
-
-    const stats = document.createElement('a');
-    stats.href = '/stats';
-    stats.className = 'nav-link';
-    stats.dataset.i18n = 'statsLink';
-    stats.setAttribute('aria-current', 'page');
-    stats.textContent = tr('statsLink', 'Stats');
+    const login = nav.querySelector('.auth-login');
+    if (login) login.remove();
 
     const dashboard = document.createElement('a');
     dashboard.href = '/dashboard';
@@ -76,7 +64,7 @@ function build_stats_nav() {
     dashboard.dataset.i18n = 'dashboardLink';
     dashboard.textContent = tr('dashboardLink', 'Dashboard');
 
-    nav.append(home, stats, dashboard);
+    nav.append(dashboard);
     return nav;
 }
 

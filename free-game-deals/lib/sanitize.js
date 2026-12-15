@@ -80,6 +80,26 @@ function safe_image(value) {
     return safe_url(value, IMAGE_HOSTS);
 }
 
+function optimized_image_url(value, width = 640, height = 360) {
+    const safe = safe_image(value);
+    if (!safe) return null;
+
+    try {
+        const parsed = new URL(safe);
+        if (parsed.hostname === 'cdn1.epicgames.com') {
+            const w = Math.max(1, Math.min(Math.round(Number(width) || 640), 1920));
+            const h = Math.max(1, Math.min(Math.round(Number(height) || 360), 1080));
+            parsed.searchParams.set('resize', '1');
+            parsed.searchParams.set('w', String(w));
+            parsed.searchParams.set('h', String(h));
+            parsed.searchParams.set('quality', 'medium');
+        }
+        return parsed.href;
+    } catch (_) {
+        return safe;
+    }
+}
+
 function infer_store(link) {
     try {
         const host = new URL(link).hostname.toLowerCase();
@@ -105,6 +125,7 @@ module.exports = {
     safe_url,
     safe_link,
     safe_image,
+    optimized_image_url,
     infer_store,
     store_color,
 };

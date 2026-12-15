@@ -25,6 +25,7 @@ const {
     clean_description,
     safe_link,
     safe_image,
+    optimized_image_url,
     infer_store,
 } = require('./sanitize');
 
@@ -154,6 +155,13 @@ function deal_is_active(row) {
     return Number.isFinite(end) ? end > Date.now() / 1000 : true;
 }
 
+function store_landing_path(store) {
+    if (store === 'Steam') return '/free-games/steam';
+    if (store === 'Epic Games') return '/free-games/epic-games';
+    if (store === 'GOG') return '/free-games/gog';
+    return null;
+}
+
 function render_related_cards(rows, current_id, lang = 'en') {
     return (rows || [])
         .filter((row) => row.id !== current_id)
@@ -177,7 +185,8 @@ function render_related_cards(rows, current_id, lang = 'en') {
 
 function render_deal_page(row, related_rows, lang = 'en') {
     const link = safe_link(row.link);
-    const thumb = safe_image(row.thumb);
+    const raw_thumb = safe_image(row.thumb);
+    const page_image = optimized_image_url(row.thumb, 800, 450) || raw_thumb;
     const title = clean_text(row.title, 200) || 'Free game';
     const store = clean_text(row.store, 32) || infer_store(link);
     const id = clean_text(row.id, 120);
@@ -236,8 +245,17 @@ function render_deal_page(row, related_rows, lang = 'en') {
             .replace('{store}', store),
         90
     );
-    const og_image = thumb || `${BASE_URL}/og-image.jpg`;
+    const og_image =
+        optimized_image_url(row.thumb, 1200, 630) ||
+        raw_thumb ||
+        `${BASE_URL}/og-image.jpg`;
     const published_time = date_obj ? date_obj.toISOString() : new Date().toISOString();
+    const store_path = store_landing_path(store);
+    const breadcrumb_store_html = store_path
+        ? `<a href="${escape_html(lang_url(store_path, lang))}">${escape_html(
+              store
+          )}</a> <span aria-hidden="true">›</span> `
+        : '';
     const offer_label = link
         ? translate(active ? 'offerOnStore' : 'offerOnStoreExpired', lang).replace(
               '{store}',
@@ -276,10 +294,18 @@ function render_deal_page(row, related_rows, lang = 'en') {
                 url: `${BASE_URL}/`,
                 logo: {
                     '@type': 'ImageObject',
-                    url: `${BASE_URL}/favicon.jpg`,
-                    width: 256,
-                    height: 256,
+                    url: `${BASE_URL}/favicon-512.png`,
+                    width: 512,
+                    height: 512,
                 },
+            },
+            {
+                '@type': 'WebSite',
+                '@id': `${BASE_URL}/#website`,
+                url: `${BASE_URL}/`,
+                name: 'Free Game Deals',
+                inLanguage: lang,
+                publisher: { '@id': `${BASE_URL}/#organization` },
             },
             {
                 '@type': 'ItemPage',
@@ -316,14 +342,31 @@ function render_deal_page(row, related_rows, lang = 'en') {
                         '@type': 'ListItem',
                         position: 1,
                         name: translate('homeLink', lang),
-                        item: `${BASE_URL}/`,
+                        item: lang_url('/', lang),
                     },
-                    {
-                        '@type': 'ListItem',
-                        position: 2,
-                        name: title,
-                        item: canonical,
-                    },
+                    ...(store_path
+                        ? [
+                              {
+                                  '@type': 'ListItem',
+                                  position: 2,
+                                  name: store,
+                                  item: lang_url(store_path, lang),
+                              },
+                              {
+                                  '@type': 'ListItem',
+                                  position: 3,
+                                  name: title,
+                                  item: canonical,
+                              },
+                          ]
+                        : [
+                              {
+                                  '@type': 'ListItem',
+                                  position: 2,
+                                  name: title,
+                                  item: canonical,
+                              },
+                          ]),
                 ],
             },
         ],
@@ -349,7 +392,10 @@ function render_deal_page(row, related_rows, lang = 'en') {
         __END_TEXT__: escape_html(end_text),
         __DESCRIPTION__: escape_html(description),
         __DESCRIPTION_ATTR__: game_description ? 'data-game-description="true"' : '',
-        __GAME_IMAGE__: escape_html(thumb || `${BASE_URL}/placeholder-game.jpg`),
+        __GAME_IMAGE__: escape_html(
+            page_image || `${BASE_URL}/placeholder-game.jpg`
+        ),
+        __BREADCRUMB_STORE__: breadcrumb_store_html,
         __GAME_URL__: escape_html(link || '#'),
         __GAME_LINK_ATTRS__: link_attrs,
         __OFFER_LABEL__: escape_html(offer_label),
@@ -380,7 +426,8 @@ function render_game_cards(rows, lang = 'en', empty_key = 'scanning', options = 
     return rows
         .map((row, index) => {
             const link = safe_link(row.link);
-            const thumb = safe_image(row.thumb) || '/placeholder-game.jpg';
+            const thumb =
+                optimized_image_url(row.thumb, 640, 360) || '/placeholder-game.jpg';
             const title = clean_text(row.title, 300) || 'Free game';
             const date = clean_text(row.date, 32);
             const store = clean_text(row.store, 32) || infer_store(link);
@@ -452,7 +499,7 @@ function render_game_cards(rows, lang = 'en', empty_key = 'scanning', options = 
                     `${title} — free game cover`
                 )}" loading="${index === 0 ? 'eager' : 'lazy'}" fetchpriority="${
                     index === 0 ? 'high' : 'auto'
-                }" decoding="async" width="480" height="160" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/placeholder-game.jpg'">` +
+                }" decoding="async" width="640" height="360" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/placeholder-game.jpg'">` +
                 badge +
                 archive_badge +
                 '</div>' +
@@ -755,6 +802,26 @@ function render_collection_json_ld({ lang, path, title, description, heading, ro
 
     const graph = [
         {
+            '@type': 'WebSite',
+            '@id': `${BASE_URL}/#website`,
+            url: `${BASE_URL}/`,
+            name: 'Free Game Deals',
+            inLanguage: lang,
+            publisher: { '@id': `${BASE_URL}/#organization` },
+        },
+        {
+            '@type': 'Organization',
+            '@id': `${BASE_URL}/#organization`,
+            name: 'Free Game Deals',
+            url: `${BASE_URL}/`,
+            logo: {
+                '@type': 'ImageObject',
+                url: `${BASE_URL}/favicon-512.png`,
+                width: 512,
+                height: 512,
+            },
+        },
+        {
             '@type': 'CollectionPage',
             '@id': `${canonical}#webpage`,
             url: canonical,
@@ -762,6 +829,7 @@ function render_collection_json_ld({ lang, path, title, description, heading, ro
             description,
             inLanguage: lang,
             isPartOf: { '@id': `${BASE_URL}/#website` },
+            publisher: { '@id': `${BASE_URL}/#organization` },
             mainEntity: item_list_object(rows, lang),
         },
         {
@@ -864,7 +932,10 @@ function render_not_found_page(lang = 'en', joke = '') {
 
 function apply_page_meta(html, { lang, path, title_key, description_key }) {
     const translations = lang_data[lang] || lang_data.en || {};
-    const title = translations[title_key] || lang_data.en[title_key] || '';
+    const raw_title = translations[title_key] || lang_data.en[title_key] || '';
+    const title = raw_title.includes('Free Game Deals')
+        ? raw_title
+        : `${raw_title} — Free Game Deals`;
     const description =
         translations[description_key] || lang_data.en[description_key] || '';
 

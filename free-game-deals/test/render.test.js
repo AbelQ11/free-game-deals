@@ -156,3 +156,40 @@ test('render_deal_page renders the sanitized game description and keeps JSON-LD 
         /"description":"Save the \\u003cworld\\u003e \\u0026 friends"/
     );
 });
+
+
+test('render_collection_page adds the brand to landing page titles', () => {
+    const html = render_collection_page({
+        lang: 'en',
+        path: '/free-games/steam',
+        title_key: 'steamLandingTitle',
+        description_key: 'steamLandingDescription',
+        heading_key: 'steamLandingTitle',
+        intro_key: 'steamLandingIntro',
+        rows: [],
+    });
+    assert.match(html, /<title>Free Steam games right now — Free Game Deals<\/title>/);
+    assert.match(html, /"@type":"WebSite"/);
+});
+
+test('render_deal_page uses resized images and store breadcrumbs', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const html = render_deal_page(
+        {
+            id: 'epic_1',
+            title: 'Epic Game',
+            thumb: 'https://cdn1.epicgames.com/offer/test/hero.png',
+            link: 'https://store.epicgames.com/p/test',
+            description: 'A real game description.',
+            date: '2026-12-15 10:00',
+            end_date: String(now + 3600),
+            store: 'Epic Games',
+            deal_type: 'giveaway',
+        },
+        [],
+        'en'
+    );
+    assert.match(html, /cdn1\.epicgames\.com\/offer\/test\/hero\.png\?resize=1&amp;w=800&amp;h=450&amp;quality=medium/);
+    assert.match(html, /cdn1\.epicgames\.com\/offer\/test\/hero\.png\?resize=1&amp;w=1200&amp;h=630&amp;quality=medium/);
+    assert.match(html, /\/free-games\/epic-games/);
+});

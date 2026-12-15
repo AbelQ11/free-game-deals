@@ -154,13 +154,6 @@ async function checkUserLogin() {
         if (login) login.remove();
         userNav.replaceChildren();
 
-        const stats_link = document.createElement('a');
-        stats_link.href = '/stats';
-        stats_link.className = 'nav-link';
-        stats_link.dataset.i18n = 'statsLink';
-        stats_link.textContent =
-            (translations[current_lang] && translations[current_lang].statsLink) || 'Stats';
-
         const dashboard_link = document.createElement('a');
         dashboard_link.href = '/dashboard';
         dashboard_link.className = 'nav-link';
@@ -204,7 +197,7 @@ async function checkUserLogin() {
 
         form.appendChild(logout);
         profile.append(identity, form);
-        userNav.append(stats_link, dashboard_link, profile);
+        userNav.replaceChildren(dashboard_link, profile);
     } catch (error) {
         console.error('Authentication check failed:', error);
         if (login) login.hidden = false;
@@ -276,7 +269,7 @@ function render_games() {
         return;
     }
 
-    for (const game of games_data) {
+    for (const [index, game] of games_data.entries()) {
         const link = safe_url(game.link, STORE_HOSTS);
         let host = '';
         try {
@@ -310,7 +303,10 @@ function render_games() {
         const image = document.createElement('img');
         image.src = safe_image_url(game.thumb);
         image.alt = `${String(game.title || 'Free game')} — free game cover`;
-        image.loading = 'lazy';
+        image.width = 640;
+        image.height = 360;
+        image.loading = index === 0 ? 'eager' : 'lazy';
+        image.setAttribute('fetchpriority', index === 0 ? 'high' : 'auto');
         image.decoding = 'async';
         image.addEventListener('error', () => { image.src = '/placeholder-game.jpg'; }, { once: true });
         image_wrapper.appendChild(image);

@@ -146,7 +146,6 @@
         dropdown.id = 'lang-dropdown';
         dropdown.innerHTML = `
             <button type="button" class="dropdown-selected" aria-haspopup="listbox" aria-label="Language">
-                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
                 <span id="selected-lang-text">${current_lang.toUpperCase()}</span>
                 <svg class="chevron" xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
             </button>
@@ -161,8 +160,9 @@
             </ul>
         `;
 
-        const nav_items = nav_inner.querySelector('.nav-items');
-        nav_inner.insertBefore(dropdown, nav_items || null);
+        const actions = nav_inner.querySelector('.nav-actions') || nav_inner;
+        const nav_items = actions.querySelector('.nav-items');
+        actions.insertBefore(dropdown, nav_items || null);
 
         dropdown.addEventListener('click', (event) => {
             event.stopPropagation();
