@@ -132,7 +132,41 @@ Free-game-deals is an automated ecosystem designed to detect paid games that tem
 
 ## Localhost Development
 
-If you want to install the code and run it locally on your machine:
+### Local website development
+
+To test the website locally without the Discord bot, run:
+
+```bash
+npm install
+npm run dev
+```
+
+The dev script:
+
+- uses a separate database: `deals_memory.dev.db`,
+- seeds sample active and expired deals if the database is empty,
+- starts the website on `http://localhost:5000`,
+- restarts automatically when source, template or static files change,
+- uses placeholder Discord credentials if `.env` is missing, so public pages work without login.
+
+Useful options:
+
+```bash
+npm run dev -- --port 3000    # choose another port
+npm run dev -- --seed         # add/update the sample deals
+npm run dev -- --reset --seed # recreate the dev database
+npm run dev -- --no-watch     # disable auto-restart
+```
+
+To test Discord login locally, copy `.env.example` to `.env`, set real `CLIENT_ID` / `CLIENT_SECRET`, and add this callback in Discord Developer Portal → OAuth2 → Redirects:
+
+```text
+http://localhost:5000/auth/discord/callback
+```
+
+The dev script never uses the production database (`deals_memory.db`).
+
+### Full stack (website + bot)
 
 1. Clone the repository and install dependencies:
    ```bash
