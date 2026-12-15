@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const {
     steam_app_id,
     gog_product_id,
+    is_placeholder_description,
 } = require('../lib/descriptions');
 
 test('steam_app_id extracts a numeric app id from links and ids', () => {
@@ -19,4 +20,20 @@ test('gog_product_id only accepts numeric GOG product ids', () => {
     assert.equal(gog_product_id({ id: 'gog_1207659150' }), '1207659150');
     assert.equal(gog_product_id({ id: 'gog_slug' }), null);
     assert.equal(gog_product_id({ id: 'epic_1' }), null);
+});
+
+
+test('is_placeholder_description detects empty and title-only descriptions', () => {
+    assert.equal(is_placeholder_description({ title: 'Skull and Bones' }, ''), true);
+    assert.equal(
+        is_placeholder_description({ title: 'Skull and Bones' }, 'Skull and Bones'),
+        true
+    );
+    assert.equal(
+        is_placeholder_description(
+            { title: 'Skull and Bones' },
+            'A naval open-world action RPG.'
+        ),
+        false
+    );
 });

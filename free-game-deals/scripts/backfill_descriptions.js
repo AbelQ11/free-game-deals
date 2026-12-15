@@ -26,6 +26,10 @@ require('dotenv').config();
 const { open_database, ensure_schema, run_query, run_exec } = require('../lib/db');
 const { clean_description } = require('../lib/sanitize');
 const scrape_epic = require('../scrapers/epic_games');
+const {
+    fetch_epic_description,
+    epic_slug_from_link,
+} = scrape_epic;
 const { fetch_steam_description } = require('../scrapers/steam');
 const { fetch_gog_description } = require('../scrapers/gog');
 
@@ -54,7 +58,9 @@ async function main() {
         db,
         `SELECT id, title, link, store, description
          FROM sent_deals
-         WHERE description IS NULL OR description = ''
+         WHERE description IS NULL
+            OR TRIM(description) = ''
+            OR LOWER(TRIM(description)) = LOWER(TRIM(title))
          ORDER BY date DESC`
     );
 
@@ -89,6 +95,14 @@ async function main() {
 
         if (/^epic_/i.test(row.id) || /epic games/i.test(row.store || '')) {
             description = epic_games.get(row.id) || '';
+            if (
+                !description ||
+                description.trim().toLowerCase() ===
+                    String(row.title || '').trim().toLowerCase()
+            ) {
+                const slug = epic_slug_from_link(row.link);
+                if (slug) description = await fetch_epic_description(slug);
+            }
         } else if (/gog/i.test(row.store || '') || /^gog_/i.test(row.id)) {
             description = await fetch_gog_description(gog_product_id(row));
         } else {

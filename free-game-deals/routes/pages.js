@@ -563,10 +563,8 @@ function register_page_routes(app, { db, run_query, run_get }) {
             .then(async (row) => {
                 if (!row) return send_not_found(req, res);
 
-                if (!clean_description(row.description)) {
-                    const description = await ensure_deal_description(db, row);
-                    if (description) row.description = description;
-                }
+                const description = await ensure_deal_description(db, row);
+                if (description) row.description = description;
 
                 const related = await run_query(
                     db,

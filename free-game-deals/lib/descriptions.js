@@ -16,8 +16,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 const { run_exec } = require('./db');
-const { clean_description } = require('./sanitize');
+const { clean_description, clean_text } = require('./sanitize');
 const scrape_epic = require('../scrapers/epic_games');
+const {
+    fetch_epic_description: fetch_epic_description_by_slug,
+    epic_slug_from_link,
+} = scrape_epic;
 const { fetch_steam_description } = require('../scrapers/steam');
 const { fetch_gog_description } = require('../scrapers/gog');
 
@@ -55,6 +59,15 @@ function deal_is_gog(row) {
 }
 
 async function fetch_epic_description(row) {
+    const slug = epic_slug_from_link(row?.link);
+    if (slug) {
+        const from_store = await fetch_epic_description_by_slug(slug, {
+            timeout: LAZY_FETCH_TIMEOUT_MS,
+            attempts: 1,
+        });
+        if (from_store) return from_store;
+    }
+
     const now = Date.now();
     if (epic_cache.expires <= now) {
         const result = await scrape_epic({
@@ -94,11 +107,18 @@ async function fetch_description_for_deal(row) {
         : '';
 }
 
+function is_placeholder_description(row, description) {
+    const value = clean_description(description);
+    if (!value) return true;
+    const title = clean_text(row?.title, 200).toLowerCase();
+    return Boolean(title && value.toLowerCase() === title);
+}
+
 async function ensure_deal_description(db, row) {
     if (!row) return '';
 
     const existing = clean_description(row.description);
-    if (existing) return existing;
+    if (existing && !is_placeholder_description(row, existing)) return existing;
 
     const key = String(row.id || '');
     if (!key) return '';
@@ -108,20 +128,23 @@ async function ensure_deal_description(db, row) {
     const promise = (async () => {
         try {
             const description = clean_description(await fetch_description_for_deal(row));
-            if (description) {
+            if (description && !is_placeholder_description(row, description)) {
                 await run_exec(
                     db,
                     `UPDATE sent_deals
                      SET description = ?
                      WHERE id = ?
-                       AND (description IS NULL OR description = '')`,
-                    [description, key]
+                       AND (description IS NULL
+                            OR TRIM(description) = ''
+                            OR LOWER(TRIM(description)) = LOWER(TRIM(?)))`,
+                    [description, key, clean_text(row.title, 200)]
                 );
+                return description;
             }
-            return description;
+            return is_placeholder_description(row, existing) ? '' : existing;
         } catch (error) {
             console.warn(`Could not fetch description for ${key}:`, error.message);
-            return '';
+            return is_placeholder_description(row, existing) ? '' : existing;
         } finally {
             inflight.delete(key);
         }
@@ -140,5 +163,6 @@ module.exports = {
     fetch_description_for_deal,
     steam_app_id,
     gog_product_id,
+    is_placeholder_description,
     clear_epic_description_cache,
 };

@@ -96,12 +96,18 @@ function register_api_routes(app, { db, run_query, run_get }) {
             .then((rows) => {
                 const games = rows.map((row) => {
                     const link = safe_link(row.link);
+                    const title = clean_text(row.title, 300);
+                    const description = clean_description(row.description);
                     return {
                         id: clean_text(row.id, 120),
-                        title: clean_text(row.title, 300),
+                        title,
                         thumb: safe_image(row.thumb),
                         link,
-                        description: clean_description(row.description),
+                        description:
+                            description &&
+                            description.toLowerCase() !== title.toLowerCase()
+                                ? description
+                                : null,
                         date: clean_text(row.date, 32),
                         end_date:
                             row.end_date == null || row.end_date === ''

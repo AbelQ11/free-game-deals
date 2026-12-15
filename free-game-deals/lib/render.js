@@ -217,7 +217,11 @@ function render_deal_page(row, related_rows, lang = 'en') {
               fallback_key
           )}">${escape_html(fallback_label)}</span>`
         : '';
-    const game_description = clean_description(row.description, 1200);
+    const raw_game_description = clean_description(row.description, 1200);
+    const game_description =
+        raw_game_description && raw_game_description.toLowerCase() !== title.toLowerCase()
+            ? raw_game_description
+            : '';
     const description =
         game_description ||
         translate(active ? 'dealDescActive' : 'dealDescEnded', lang)
@@ -380,7 +384,11 @@ function render_game_cards(rows, lang = 'en', empty_key = 'scanning', options = 
             const title = clean_text(row.title, 300) || 'Free game';
             const date = clean_text(row.date, 32);
             const store = clean_text(row.store, 32) || infer_store(link);
-            const description = clean_description(row.description, 180);
+            const raw_description = clean_description(row.description, 180);
+            const description =
+                raw_description && raw_description.toLowerCase() !== title.toLowerCase()
+                    ? raw_description
+                    : '';
 
             let host = '';
             try {
