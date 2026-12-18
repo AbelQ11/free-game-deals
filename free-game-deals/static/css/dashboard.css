@@ -20,6 +20,8 @@
 }
 
 .dashboard-status-card {
+    width: 100%;
+    max-width: none;
     margin: 0;
 }
 
@@ -128,6 +130,7 @@
 
 .dashboard-sidebar,
 .dashboard-settings {
+    max-width: none;
     margin: 0;
 }
 
