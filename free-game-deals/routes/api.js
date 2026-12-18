@@ -22,6 +22,7 @@ const {
     ADSENSE_SLOTS,
     BASE_URL,
 } = require('../lib/config');
+const { is_admin_user } = require('../lib/admin');
 const {
     clean_text,
     clean_description,
