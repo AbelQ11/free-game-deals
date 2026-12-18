@@ -556,7 +556,8 @@ function register_page_routes(app, { db, run_query, run_get }) {
 
         run_get(
             db,
-            `SELECT id, title, thumb, link, description, date, end_date, store, deal_type
+            `SELECT id, title, thumb, link, description, date, end_date, store, deal_type,
+                    developer, publisher, genres, release_date, screenshots
              FROM sent_deals
              WHERE id = ?`,
             [deal_id]
