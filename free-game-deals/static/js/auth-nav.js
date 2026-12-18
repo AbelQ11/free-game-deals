@@ -92,13 +92,7 @@
 
             if (login) login.remove();
 
-            const dashboard = document.createElement('a');
-            dashboard.href = '/dashboard';
-            dashboard.className = 'nav-link';
-            dashboard.dataset.i18n = 'dashboardLink';
-            dashboard.textContent = tr('dashboardLink', 'Dashboard');
-
-            nav.append(dashboard, build_profile(data.user));
+            nav.append(build_profile(data.user));
 
             if (window.FGDI18n) window.FGDI18n.apply();
         } catch (error) {

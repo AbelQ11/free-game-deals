@@ -154,14 +154,6 @@ async function checkUserLogin() {
         if (login) login.remove();
         userNav.replaceChildren();
 
-        const dashboard_link = document.createElement('a');
-        dashboard_link.href = '/dashboard';
-        dashboard_link.className = 'nav-link';
-        dashboard_link.dataset.i18n = 'dashboardLink';
-        dashboard_link.textContent =
-            (translations[current_lang] && translations[current_lang].dashboardLink) ||
-            'Dashboard';
-
         const profile = document.createElement('div');
         profile.className = 'user-profile';
 
@@ -197,7 +189,7 @@ async function checkUserLogin() {
 
         form.appendChild(logout);
         profile.append(identity, form);
-        userNav.replaceChildren(dashboard_link, profile);
+        userNav.replaceChildren(profile);
     } catch (error) {
         console.error('Authentication check failed:', error);
         if (login) login.hidden = false;

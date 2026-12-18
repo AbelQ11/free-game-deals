@@ -56,14 +56,6 @@ function build_stats_nav() {
     if (!nav) return;
 
     nav.replaceChildren();
-
-    const dashboard = document.createElement('a');
-    dashboard.href = '/dashboard';
-    dashboard.className = 'nav-link';
-    dashboard.dataset.i18n = 'dashboardLink';
-    dashboard.textContent = tr('dashboardLink', 'Dashboard');
-
-    nav.append(dashboard);
     return nav;
 }
 
