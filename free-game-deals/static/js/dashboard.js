@@ -386,9 +386,9 @@
         }
 
         if (updated) {
-            updated.textContent = `${tr('dashboardStatusUpdated', 'Updated')} ${new Date().toLocaleTimeString(
-                current_locale()
-            )}`;
+            updated.textContent = `${tr('dashboardStatusUpdated', 'Updated')} ${new Date(
+                status.updated_at
+            ).toLocaleTimeString(current_locale())}`;
         }
 
         const download = document.getElementById('dashboard-download-errors');
@@ -636,7 +636,6 @@
             );
         }
 
-        setInterval(update_status_display, 1000);
     }
 
     window.addEventListener('fgd:language', () => {
