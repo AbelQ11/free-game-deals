@@ -65,6 +65,7 @@ async function auto_delete_expired() {
             }
 
             await run_exec(db, 'DELETE FROM deal_messages WHERE deal_id = ?', [deal.id]);
+            await run_exec(db, 'DELETE FROM deal_reminders WHERE deal_id = ?', [deal.id]);
             // Keep the row so the website can keep showing the deal history.
         }
     } catch (error) {

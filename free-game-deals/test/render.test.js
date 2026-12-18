@@ -12,6 +12,7 @@ const {
     render_ending_soon_section,
     render_collection_page,
     render_pagination,
+    render_changelog_page,
     render_not_found_page,
 } = require('../lib/render');
 
@@ -192,4 +193,58 @@ test('render_deal_page uses resized images and store breadcrumbs', () => {
     assert.match(html, /cdn1\.epicgames\.com\/offer\/test\/hero\.png\?resize=1&amp;w=800&amp;h=450&amp;quality=medium/);
     assert.match(html, /cdn1\.epicgames\.com\/offer\/test\/hero\.png\?resize=1&amp;w=1200&amp;h=630&amp;quality=medium/);
     assert.match(html, /\/free-games\/epic-games/);
+});
+
+
+test('render_changelog_page renders published entries and pagination', () => {
+    const html = render_changelog_page({
+        lang: 'en',
+        entries: [
+            {
+                id: 7,
+                title: 'New feature',
+                version: 'v2.3',
+                body: 'Line one\nLine two',
+                updated_at: '2026-12-18T12:00:00.000Z',
+            },
+        ],
+        page: 1,
+        total_pages: 2,
+    });
+    assert.match(html, /id="entry-7"/);
+    assert.match(html, /New feature/);
+    assert.match(html, /v2\.3/);
+    assert.match(html, /Line one\nLine two/);
+    assert.match(html, /changelog\?page=2/);
+});
+
+test('render_deal_page renders metadata and screenshots', () => {
+    const now = Math.floor(Date.now() / 1000);
+    const html = render_deal_page(
+        {
+            id: 'steam_9',
+            title: 'Meta Game',
+            thumb: null,
+            link: 'https://store.steampowered.com/app/9',
+            description: 'Description',
+            date: '2026-12-15 10:00',
+            end_date: String(now + 3600),
+            store: 'Steam',
+            deal_type: 'giveaway',
+            developer: 'Dev Studio',
+            publisher: 'Pub Studio',
+            release_date: '18 Feb, 2022',
+            genres: JSON.stringify(['Action', 'RPG']),
+            screenshots: JSON.stringify([
+                'https://shared.akamai.steamstatic.com/steam/apps/9/ss_1.jpg',
+            ]),
+        },
+        [],
+        'en'
+    );
+    assert.match(html, /Game details/);
+    assert.match(html, /Dev Studio/);
+    assert.match(html, /Action, RPG/);
+    assert.match(html, /screenshot 1/);
+    assert.match(html, /"genre":\["Action","RPG"\]/);
 });

@@ -45,6 +45,14 @@
     margin: 0;
 }
 
+.dashboard-status-times {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px 16px;
+    flex-wrap: wrap;
+}
+
 .dashboard-status-grid {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -481,4 +489,112 @@
     .admin-layout {
         grid-template-columns: 1fr;
     }
+}
+
+.dashboard-preview-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin: 0 0 10px;
+}
+
+.dashboard-preview-actions .btn {
+    height: 40px;
+    padding: 0 14px;
+    font-size: 13px;
+}
+
+.dashboard-alert-preview {
+    margin: 0 0 8px;
+    padding: 14px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--accent);
+    border-radius: var(--radius);
+}
+
+.alert-preview-embed {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.alert-preview-title {
+    color: var(--text);
+    font-weight: 700;
+    font-size: 15px;
+}
+
+.alert-preview-description {
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1.55;
+    white-space: pre-line;
+}
+
+.alert-preview-footer {
+    color: var(--text-subtle);
+    font: 11px var(--font-mono);
+}
+
+.dashboard-reminders {
+    border: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.dashboard-reminders legend {
+    width: 100%;
+    margin-bottom: 0;
+    padding: 0;
+}
+
+.dashboard-reminders label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+}
+
+.dashboard-reminders input[type='checkbox'] {
+    width: 18px;
+    height: 18px;
+    accent-color: var(--accent);
+}
+
+.dashboard-reminders .dashboard-reminder-hours {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    color: var(--text-muted);
+    font-size: 14px;
+}
+
+.dashboard-reminder-hours select {
+    width: auto;
+    min-width: 96px;
+    padding: 8px 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius);
+    color: var(--text);
+    font: inherit;
+}
+
+.dashboard-history-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.dashboard-history-row {
+    padding: 10px 12px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    color: var(--text-muted);
+    font: 12px/1.5 var(--font-mono);
+    overflow-wrap: anywhere;
 }

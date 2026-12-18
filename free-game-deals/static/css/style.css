@@ -1776,3 +1776,124 @@ footer {
         width: calc(100% - 32px);
     }
 }
+
+/* Richer game info & screenshots */
+.game-info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px;
+    margin: 0;
+}
+
+.game-info-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 12px 14px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.game-info-item dt {
+    color: var(--text-subtle);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.game-info-item dd {
+    margin: 0;
+    color: var(--text);
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.screenshot-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+}
+
+.screenshot-grid img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    object-fit: cover;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+}
+
+.changelog-popup-actions {
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.changelog-popup-link {
+    color: var(--accent);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.changelog-popup-link:hover {
+    text-decoration: underline;
+}
+
+/* Changelog archive */
+.changelog-list {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding-bottom: 24px;
+}
+
+.changelog-entry {
+    padding: 24px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+}
+
+.changelog-entry-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.changelog-entry-header h2 {
+    margin: 0 0 6px;
+    font-size: 26px;
+    line-height: 1.15;
+}
+
+.changelog-entry-version {
+    display: inline-flex;
+    padding: 2px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    color: var(--text-subtle);
+    font: 500 11px var(--font-mono);
+}
+
+.changelog-entry-date {
+    color: var(--text-subtle);
+    font: 12px var(--font-mono);
+    white-space: nowrap;
+}
+
+.changelog-entry-body {
+    margin: 0;
+    color: var(--text-muted);
+    font-size: 15px;
+    line-height: 1.65;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+}

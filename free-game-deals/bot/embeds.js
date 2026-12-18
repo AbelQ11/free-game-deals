@@ -96,6 +96,52 @@ function build_embed(game, locale) {
     return embed;
 }
 
+function build_ending_embed(game, locale) {
+    const title = truncate(clean_text(game.title, 250) || 'Unknown game', 250);
+    const end_date = Number(game.end_date);
+    let description = t('endingEmbedDesc', locale)
+        .replace('{store}', game.store)
+        .replace('{end}', Number.isFinite(end_date) ? String(Math.floor(end_date)) : '');
+
+    const summary = clean_description(game.description, 700);
+    if (summary) description += `\n\n${summary}`;
+
+    const embed = new EmbedBuilder()
+        .setTitle(truncate(`${t('endingReminderTitle', locale)} : ${title}`, 256))
+        .setColor(store_color(game.store))
+        .setDescription(truncate(description, 4000))
+        .setFooter({
+            text: `Deal ID: ${game.id} | Free Game Deals`,
+            iconURL: client.user.displayAvatarURL(),
+        })
+        .setTimestamp();
+
+    const link = safe_link(game.link);
+    if (link) embed.setURL(link);
+
+    const image = safe_image(game.thumb);
+    if (image) embed.setImage(image);
+
+    return embed;
+}
+
+function generate_ending_embeds(rows, locale) {
+    return rows.map((row) =>
+        build_ending_embed(
+            {
+                id: row.id,
+                title: row.title,
+                link: row.link,
+                thumb: row.thumb,
+                description: row.description,
+                store: row.store || infer_store(row.link),
+                end_date: row.end_date,
+            },
+            locale
+        )
+    );
+}
+
 function generate_embeds(rows, locale) {
     return rows.map((row) =>
         build_embed(
@@ -120,5 +166,7 @@ module.exports = {
     truncate,
     chunk,
     build_embed,
+    build_ending_embed,
     generate_embeds,
+    generate_ending_embeds,
 };

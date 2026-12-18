@@ -149,6 +149,7 @@ function register_page_routes(app, { db, run_query, run_get }) {
                     '0.8'
                 );
                 xml += sitemap_entry('/archive', last_mod_date, 'weekly', '0.5');
+                xml += sitemap_entry('/changelog', last_mod_date, 'weekly', '0.6');
                 xml += sitemap_entry('/stats', last_mod_date, 'daily', '0.7');
 
                 for (const row of rows) {

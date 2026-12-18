@@ -180,6 +180,14 @@ async function scrape_epic(options = {}) {
                     description: clean_description(
                         game.description || game.shortDescription || ''
                     ),
+                    developer: clean_text(
+                        game.developerDisplayName || game.developer || '',
+                        200
+                    ),
+                    publisher: clean_text(
+                        game.publisherDisplayName || game.publisher || '',
+                        200
+                    ),
                     store: 'Epic Games',
                     end_date,
                     deal_type: 'giveaway',

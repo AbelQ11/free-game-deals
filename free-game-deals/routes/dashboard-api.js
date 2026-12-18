@@ -18,6 +18,7 @@
 const crypto = require('crypto');
 
 const { SUPPORTED_LANGS, ACTIVE_DEALS_WHERE } = require('../lib/config');
+const lang_data = require('../lib/lang');
 
 const STORE_ROLE_KEYS = ['steam_role', 'epic_role', 'gog_role'];
 
@@ -31,6 +32,8 @@ const DEFAULT_SETTINGS = {
     steam_role: null,
     epic_role: null,
     gog_role: null,
+    reminders_on: 0,
+    reminder_hours: 24,
 };
 
 function is_valid_role(value, roles) {
@@ -114,6 +117,11 @@ function normalize_settings(row) {
         steam_role: row?.steam_role ? String(row.steam_role) : null,
         epic_role: row?.epic_role ? String(row.epic_role) : null,
         gog_role: row?.gog_role ? String(row.gog_role) : null,
+        reminders_on: row?.reminders_on === 1 || row?.reminders_on === '1' ? 1 : 0,
+        reminder_hours: Math.max(
+            1,
+            Math.min(168, Number.parseInt(row?.reminder_hours, 10) || 24)
+        ),
     };
 }
 
@@ -186,7 +194,7 @@ function register_dashboard_api(app, { db, run_query, run_exec }) {
 
         try {
             const now = Date.now();
-            const [meta_rows, active_games, total_games] = await Promise.all([
+            const [meta_rows, active_games, total_games, history_rows] = await Promise.all([
                 run_query(
                     db,
                     `SELECT key, value FROM bot_meta
@@ -199,15 +207,35 @@ function register_dashboard_api(app, { db, run_query, run_exec }) {
                     [Math.floor(now / 1000)]
                 ),
                 run_query(db, 'SELECT COUNT(*) AS count FROM sent_deals'),
+                run_query(
+                    db,
+                    `SELECT id, started_at, finished_at, duration_ms, new_deals,
+                            messages_sent, errors
+                     FROM scan_history
+                     ORDER BY id DESC
+                     LIMIT 10`
+                ),
             ]);
 
             const last_scan_at =
                 Number.parseInt(get_meta_value(meta_rows, 'last_scan_time'), 10) || 0;
+            const next_scan_at = last_scan_at ? last_scan_at + 30 * 60 * 1000 : null;
+            const history = history_rows.map((row) => ({
+                id: Number(row.id),
+                started_at: Number(row.started_at) || null,
+                finished_at: Number(row.finished_at) || null,
+                duration_ms: Number(row.duration_ms) || 0,
+                new_deals: Number(row.new_deals) || 0,
+                messages_sent: Number(row.messages_sent) || 0,
+                errors: parse_json(row.errors) || [],
+            }));
 
             res.json({
                 scan_in_progress: get_meta_value(meta_rows, 'scan_in_progress') === '1',
                 last_scan_at,
+                next_scan_at,
                 last_scan: parse_json(get_meta_value(meta_rows, 'last_scan_summary')),
+                history,
                 active_games: Number(active_games[0]?.count) || 0,
                 total_games: Number(total_games[0]?.count) || 0,
                 updated_at: new Date().toISOString(),
@@ -215,6 +243,104 @@ function register_dashboard_api(app, { db, run_query, run_exec }) {
         } catch (error) {
             console.error('Dashboard status error:', error.message);
             res.status(500).json({ error: 'Unable to load the bot status' });
+        }
+    });
+
+    app.post('/api/dashboard/test-alert', require_auth, async (req, res) => {
+        const csrf_token = req.get('x-csrf-token');
+        if (!csrf_token || csrf_token !== req.session.csrf_token) {
+            return res.status(403).json({ error: 'Invalid CSRF token' });
+        }
+
+        const guild_id = String(req.body?.guild_id || '');
+        if (!/^\d{17,20}$/.test(guild_id)) {
+            return res.status(400).json({ error: 'Invalid server ID' });
+        }
+        if (!manageable_guild_map(req).has(guild_id)) {
+            return res.status(403).json({ error: 'You cannot manage this server' });
+        }
+        if (!process.env.DISCORD_TOKEN) {
+            return res.status(503).json({ error: 'Discord bot token is unavailable' });
+        }
+
+        try {
+            const guild_row = await new Promise((resolve, reject) => {
+                db.get(
+                    'SELECT guild_id, channels FROM guilds WHERE guild_id = ?',
+                    [guild_id],
+                    (error, row) => (error ? reject(error) : resolve(row))
+                );
+            });
+            const settings_row = await new Promise((resolve, reject) => {
+                db.get(
+                    'SELECT * FROM guild_settings WHERE guild_id = ?',
+                    [guild_id],
+                    (error, row) => (error ? reject(error) : resolve(row))
+                );
+            });
+            if (!guild_row) {
+                return res.status(404).json({ error: 'The bot is not in this server' });
+            }
+
+            const settings = normalize_settings(settings_row);
+            const channels = parse_channels(guild_row.channels);
+            let channel_id =
+                req.body?.channel_id === undefined || req.body?.channel_id === null
+                    ? settings.channel_id
+                    : String(req.body.channel_id || '');
+            if (!channel_id) {
+                const fallback = channels.find((channel) => channel.name === 'free-games');
+                channel_id = fallback ? fallback.id : null;
+            }
+            if (
+                !channel_id ||
+                !/^\d{17,20}$/.test(channel_id) ||
+                (channels.length > 0 && !channels.some((channel) => channel.id === channel_id))
+            ) {
+                return res.status(400).json({ error: 'Select a valid alert channel first' });
+            }
+
+            const dict = lang_data[settings.language] || lang_data.en;
+            const embed = {
+                title: `${dict.newGameTitle || 'FREE GAME'} : ${dict.dashboardTestAlertSample || 'Sample Game'}`,
+                color: 0xff3da6,
+                description: (dict.newGameDesc || 'A new game is currently 100% free on **{store}**!')
+                    .replace('{store}', 'Steam'),
+                footer: { text: 'Deal ID: test | Free Game Deals' },
+                timestamp: new Date().toISOString(),
+            };
+
+            const response = await fetch(
+                `https://discord.com/api/v10/channels/${encodeURIComponent(channel_id)}/messages`,
+                {
+                    method: 'POST',
+                    headers: {
+                        Authorization: `Bot ${process.env.DISCORD_TOKEN}`,
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        embeds: [embed],
+                        allowed_mentions: { parse: [] },
+                    }),
+                    signal: AbortSignal.timeout(8000),
+                }
+            );
+            let data = null;
+            try {
+                data = await response.json();
+            } catch (_) {
+                data = null;
+            }
+            if (!response.ok) {
+                return res.status(502).json({
+                    error: 'Discord rejected the test alert',
+                    detail: data?.message ? String(data.message).slice(0, 200) : undefined,
+                });
+            }
+            res.json({ ok: true, message_id: data?.id || null });
+        } catch (error) {
+            console.error('Dashboard test alert error:', error.message);
+            res.status(502).json({ error: 'Could not send the test alert' });
         }
     });
 
@@ -303,7 +429,7 @@ function register_dashboard_api(app, { db, run_query, run_exec }) {
                 current.channel_id = value;
             }
 
-            for (const key of ['steam_on', 'epic_on', 'gog_on']) {
+            for (const key of ['steam_on', 'epic_on', 'gog_on', 'reminders_on']) {
                 if (req.body?.[key] !== undefined) {
                     const value = req.body[key];
                     if (![true, false, 1, 0, '1', '0'].includes(value)) {
@@ -313,12 +439,21 @@ function register_dashboard_api(app, { db, run_query, run_exec }) {
                 }
             }
 
+            const reminder_hours = req.body?.reminder_hours;
+            if (reminder_hours !== undefined) {
+                const parsed = Number(reminder_hours);
+                if (!Number.isInteger(parsed) || parsed < 1 || parsed > 168) {
+                    return res.status(400).json({ error: 'Invalid reminder_hours' });
+                }
+                current.reminder_hours = parsed;
+            }
+
             await run_exec(
                 db,
                 `INSERT INTO guild_settings
                     (guild_id, language, ping_role, steam_on, epic_on, gog_on, channel_id,
-                     steam_role, epic_role, gog_role)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     steam_role, epic_role, gog_role, reminders_on, reminder_hours)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                  ON CONFLICT(guild_id) DO UPDATE SET
                     language = excluded.language,
                     ping_role = excluded.ping_role,
@@ -328,7 +463,9 @@ function register_dashboard_api(app, { db, run_query, run_exec }) {
                     channel_id = excluded.channel_id,
                     steam_role = excluded.steam_role,
                     epic_role = excluded.epic_role,
-                    gog_role = excluded.gog_role`,
+                    gog_role = excluded.gog_role,
+                    reminders_on = excluded.reminders_on,
+                    reminder_hours = excluded.reminder_hours`,
                 [
                     guild_id,
                     current.language,
@@ -340,6 +477,8 @@ function register_dashboard_api(app, { db, run_query, run_exec }) {
                     current.steam_role,
                     current.epic_role,
                     current.gog_role,
+                    current.reminders_on,
+                    current.reminder_hours,
                 ]
             );
 

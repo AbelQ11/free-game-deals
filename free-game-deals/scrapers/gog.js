@@ -227,8 +227,8 @@ async function fetch_gog_homepage_giveaways() {
     return deals;
 }
 
-async function fetch_gog_description(product_id, options = {}) {
-    if (!product_id) return '';
+async function fetch_gog_product_details(product_id, options = {}) {
+    if (!product_id) return { description: '', release_date: '' };
 
     try {
         const url =
@@ -240,18 +240,27 @@ async function fetch_gog_description(product_id, options = {}) {
             options.attempts || 3
         );
         const description = response.data?.description;
+        const text =
+            typeof description === 'string'
+                ? description
+                : description?.lead ||
+                  description?.full ||
+                  response.data?.short_description ||
+                  '';
 
-        if (typeof description === 'string') {
-            return clean_description(description);
-        }
-
-        return clean_description(
-            description?.lead || description?.full || response.data?.short_description || ''
-        );
+        return {
+            description: clean_description(text),
+            release_date: clean_text(response.data?.release_date || '', 40),
+        };
     } catch (error) {
-        console.warn(`GOG description fetch failed for ${product_id}: ${error.message}`);
-        return '';
+        console.warn(`GOG details fetch failed for ${product_id}: ${error.message}`);
+        return { description: '', release_date: '' };
     }
+}
+
+async function fetch_gog_description(product_id, options = {}) {
+    const details = await fetch_gog_product_details(product_id, options);
+    return details.description;
 }
 
 async function scrape_gog() {
@@ -316,7 +325,9 @@ async function scrape_gog() {
     let enriched = 0;
     for (const [deal_id, deal] of found) {
         if (enriched >= GOG_DESCRIPTION_LIMIT) break;
-        deal.description = await fetch_gog_description(source_ids.get(deal_id));
+        const details = await fetch_gog_product_details(source_ids.get(deal_id));
+        deal.description = details.description;
+        if (details.release_date) deal.release_date = details.release_date;
         enriched += 1;
         await new Promise((resolve) => setTimeout(resolve, 150));
     }
@@ -337,4 +348,5 @@ module.exports.normalize_giveaway_product = normalize_giveaway_product;
 module.exports.extract_store_state = extract_store_state;
 module.exports.collect_giveaway_sections = collect_giveaway_sections;
 module.exports.fetch_gog_description = fetch_gog_description;
+module.exports.fetch_gog_product_details = fetch_gog_product_details;
 module.exports.build_catalog_url = build_catalog_url;

@@ -19,8 +19,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&family=Sofia+Sans+Extra+Condensed:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/css/style.css?v=20261218a">
-    <link rel="stylesheet" href="/css/dashboard.css?v=20261218a">
+    <link rel="stylesheet" href="/css/style.css?v=20261218b">
+    <link rel="stylesheet" href="/css/dashboard.css?v=20261218b">
 </head>
 <body>
 <div id="ambient-bg"></div>
@@ -69,7 +69,10 @@
         <section class="setup-box dashboard-status-card" aria-labelledby="dashboard-status-title">
             <div class="dashboard-status-header">
                 <h2 id="dashboard-status-title" data-i18n="dashboardStatusTitle">Bot status</h2>
-                <span id="dashboard-status-updated" class="dashboard-muted"></span>
+                <div class="dashboard-status-times">
+                    <span id="dashboard-status-updated" class="dashboard-muted"></span>
+                    <span id="dashboard-next-scan" class="dashboard-muted"></span>
+                </div>
             </div>
             <div class="dashboard-status-grid">
                 <div class="dashboard-status-item">
@@ -104,6 +107,10 @@
             <details id="dashboard-errors-details" class="dashboard-errors" hidden>
                 <summary data-i18n="dashboardShowErrors">Show errors</summary>
                 <pre id="dashboard-errors-list"></pre>
+            </details>
+            <details id="dashboard-history-details" class="dashboard-errors" hidden>
+                <summary data-i18n="dashboardHistoryTitle">Recent scans</summary>
+                <div id="dashboard-history-list" class="dashboard-history-list"></div>
             </details>
         </section>
 
@@ -150,11 +157,34 @@
                     <select id="dashboard-channel" name="channel_id"></select>
                 </label>
 
+                <div class="dashboard-preview-actions">
+                    <button type="button" class="btn btn-outline" id="dashboard-preview-button" data-i18n="dashboardPreviewButton">Preview alert</button>
+                    <button type="button" class="btn btn-outline" id="dashboard-test-alert" data-i18n="dashboardTestAlertButton">Send test alert</button>
+                </div>
+                <div id="dashboard-alert-preview" class="dashboard-alert-preview" hidden></div>
+                <p id="dashboard-alert-status" class="dashboard-status" role="status"></p>
+
                 <fieldset class="dashboard-field dashboard-stores">
                     <legend data-i18n="dashboardStores">Stores to watch</legend>
                     <label><input type="checkbox" id="dashboard-steam" name="steam_on"> <span data-i18n="dashboardSteam">Steam</span></label>
                     <label><input type="checkbox" id="dashboard-epic" name="epic_on"> <span data-i18n="dashboardEpic">Epic Games</span></label>
                     <label><input type="checkbox" id="dashboard-gog" name="gog_on"> <span data-i18n="dashboardGog">GOG</span></label>
+                </fieldset>
+
+                <fieldset class="dashboard-field dashboard-reminders">
+                    <legend data-i18n="dashboardReminders">Ending soon reminders</legend>
+                    <label><input type="checkbox" id="dashboard-reminders" name="reminders_on"> <span data-i18n="dashboardRemindersEnable">Enable ending soon reminders</span></label>
+                    <label class="dashboard-reminder-hours">
+                        <span data-i18n="dashboardReminderHours">Remind before the offer ends</span>
+                        <select id="dashboard-reminder-hours" name="reminder_hours">
+                            <option value="1">1h</option>
+                            <option value="6">6h</option>
+                            <option value="12">12h</option>
+                            <option value="24">24h</option>
+                            <option value="48">48h</option>
+                            <option value="168">7d</option>
+                        </select>
+                    </label>
                 </fieldset>
 
                 <button type="submit" class="btn btn-primary" id="dashboard-save" data-i18n="dashboardSave">Save changes</button>
@@ -174,6 +204,6 @@
 </footer>
 
 <script src="/js/page-i18n.js?v=20261218a"></script>
-<script src="/js/dashboard.js?v=20261218a"></script>
+<script src="/js/dashboard.js?v=20261218b"></script>
 </body>
 </html>

@@ -20,11 +20,17 @@ test('ensure_schema creates the dashboard tables and columns', async () => {
         for (const role_column of ['steam_role', 'epic_role', 'gog_role']) {
             assert.ok(settings_columns.includes(role_column));
         }
+        for (const column of ['reminders_on', 'reminder_hours']) {
+            assert.ok(settings_columns.includes(column));
+        }
 
         const deal_columns = (
             await run_query(db, 'PRAGMA table_info(sent_deals)')
         ).map((column) => column.name);
         assert.ok(deal_columns.includes('deal_type'));
+        for (const column of ['developer', 'publisher', 'genres', 'release_date', 'screenshots']) {
+            assert.ok(deal_columns.includes(column));
+        }
 
         const guild_columns = (await run_query(db, 'PRAGMA table_info(guilds)')).map(
             (column) => column.name
@@ -43,6 +49,8 @@ test('ensure_schema creates the dashboard tables and columns', async () => {
         for (const column of ['id', 'title', 'version', 'body', 'published', 'updated_at']) {
             assert.ok(changelog_columns.includes(column));
         }
+        assert.ok(tables.includes('deal_reminders'));
+        assert.ok(tables.includes('scan_history'));
     } finally {
         await new Promise((resolve) => db.close(resolve));
         for (const suffix of ['', '-wal', '-shm']) {

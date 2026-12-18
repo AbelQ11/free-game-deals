@@ -33,6 +33,20 @@ function build_commands() {
     return [
         new SlashCommandBuilder().setName('list').setDescription('See the latest free games'),
         new SlashCommandBuilder()
+            .setName('ending')
+            .setDescription('Show free games ending soon')
+            .addStringOption((option) =>
+                option
+                    .setName('within')
+                    .setDescription('Time window')
+                    .setRequired(false)
+                    .addChoices(
+                        { name: '24 hours', value: '24' },
+                        { name: '48 hours', value: '48' },
+                        { name: '7 days', value: '168' }
+                    )
+            ),
+        new SlashCommandBuilder()
             .setName('lang')
             .setDescription('Admin: Set the bot language for this server')
             .addStringOption((option) =>
@@ -73,6 +87,23 @@ function build_commands() {
                 option
                     .setName('clear')
                     .setDescription('Reset this store to the global role')
+                    .setRequired(false)
+            ),
+        new SlashCommandBuilder()
+            .setName('remind')
+            .setDescription('Admin: Configure ending-soon reminders')
+            .addBooleanOption((option) =>
+                option
+                    .setName('enabled')
+                    .setDescription('Enable or disable ending-soon reminders')
+                    .setRequired(false)
+            )
+            .addIntegerOption((option) =>
+                option
+                    .setName('hours')
+                    .setDescription('Remind when this many hours remain (1-168)')
+                    .setMinValue(1)
+                    .setMaxValue(168)
                     .setRequired(false)
             ),
         new SlashCommandBuilder()

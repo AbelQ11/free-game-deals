@@ -6,12 +6,13 @@ Free-game-deals is an automated ecosystem designed to detect paid games that tem
 
 * **Multi-Store Real-Time Scan:** Direct monitoring of Steam search pages (Scraping), the Epic Games public API, and GOG's homepage giveaway section plus catalog 100% discount filter. GOG results are filtered to real games whose regular price is above zero, so demos, DLC and permanently free titles are ignored.
 * **Game Descriptions:** Each detected game stores a short description fetched from the Steam app details API, the Epic Games promotion/content APIs, or the GOG product API. Descriptions are shown on the website (including every deal/product page, with an automatic server-side fetch if a stored row is missing one), in feeds and in Discord embeds. `npm run backfill:descriptions` fills descriptions for both active and expired deals, and `npm run backfill:steam-thumbnails` refreshes Steam cover URLs using Steam's current asset host.
-* **Multi-Server Discord Notifications:** Automatically alerts all servers using the bot in a dedicated channel named `#free-games` every 30 minutes. It features dynamic embeds (colors changing based on the store), game descriptions and localized end-date timestamps. Each store can have its own ping role, and the bot rotates its Discord activity. Automatic scan failures (and recoveries) are reported to the bot owner.
+* **Multi-Server Discord Notifications:** Automatically alerts all servers using the bot in a dedicated channel named `#free-games` every 30 minutes. It features dynamic embeds (colors changing based on the store), game descriptions and localized end-date timestamps. Each store can have its own ping role, and the bot rotates its Discord activity. Automatic scan failures (and recoveries) are reported to the bot owner. Optional ending-soon reminders and the `/ending` command help players claim games before they expire.
 * **Web Dashboard & Discord Auth:** A multilingual (EN, FR, ES, PT, DE, IT, RU) site built with Express/Node.js. Users can log in with Discord OAuth2 (`identify guilds`) to open a dashboard listing every server where they have **Manage Server** or **Administrator**, then change the bot language, the default role to ping, per-store roles, the alert channel and the enabled stores. The dashboard also shows the bot's last scan, active games and errors. All settings are stored in SQLite and shared with the Discord bot.
 * **Exact Steam End Dates:** Steam giveaways read `free_to_keep_ends` from the store page so their real end date is shown and stored.
 * **Ending Soon & Past Deals Archive:** A dedicated `/free-games/ending-soon` page (plus a homepage section) highlights active offers that expire soon, while `/archive` keeps expired deals clearly marked as past offers.
 * **Custom 404:** Unknown pages and invalid deal links return a localized 404 page with a Chuck Norris joke from the public API (cached server-side with a static fallback).
-* **Admin Changelog Popup:** The Discord account matching `OWNER_ID` can open `/admin/changelog` (linked from the dashboard) to create, edit, publish or delete changelog entries. The latest published entry appears as a dismissible popup on public pages once per browser/version; no separate admin password is stored.
+* **Admin Changelog Popup & Archive:** The Discord account matching `OWNER_ID` can open `/admin/changelog` (linked from the dashboard) to create, edit, publish or delete changelog entries. The latest published entry appears as a dismissible popup on public pages once per browser/version, and a public `/changelog` archive lists published updates with SEO metadata and pagination; no separate admin password is stored.
+* **Rich Game Details:** Deal pages display developer, publisher, release date, genres and screenshots where the store APIs expose them, with JSON-LD enrichment and a `backfill:game-info` maintenance script.
 * **Modern Design:** Fully responsive, mobile-friendly dark theme with dynamic store badges and automatic timezone conversion for offer end dates. Uses privacy-respecting analytics via Umami.
 * **Statistics:** A `/stats` page with live counters, a per-store bar chart (history and active deals), and the top store.
 * **SEO:** Server-rendered language variants (`?lang=fr`, etc.), localized metadata and `hreflang`, store landing pages, a "free games this week" page, an ending soon page, a past deals archive, structured data (`ItemList`, `VideoGame`, `FAQPage`), an image sitemap, and expired deal pages kept accessible with a clear status and a link to current deals.
@@ -121,14 +122,16 @@ Free-game-deals is an automated ecosystem designed to detect paid games that tem
 ## Commands
 
 * `/list` - Show the games that are currently free in the database memory.
+* `/ending` - Show free games ending within the selected time window (24h / 48h / 7 days).
 
 **Admin-Only Commands:**
 * `/lang` - Change the bot's notification language for your specific server.
 * `/role` - Change the default role that is mentioned when a game is free for every store (defaults to `@everyone`).
 * `/storerole` - Set a role to ping for a specific store (Steam, Epic Games or GOG), or use `clear: true` to fall back to the default role.
 * `/store` - Enable or disable notifications for a specific store or for all stores.
+* `/remind` - Enable or disable automatic ending-soon reminders and configure the lead time (1–168 hours).
 
-Automatic scans run every 30 minutes and there is no manual scan command. If an automatic scan fails, the bot owner receives a Discord DM (and optionally a message in `OWNER_LOG_CHANNEL_ID`) with the error details; a recovery notification is sent once scans work again. Repeated failure alerts are rate-limited to avoid spam.
+The dashboard also includes alert previews, a test-alert button, the next scan time and recent scan history. Automatic scans run every 30 minutes and there is no manual scan command. If an automatic scan fails, the bot owner receives a Discord DM (and optionally a message in `OWNER_LOG_CHANNEL_ID`) with the error details; a recovery notification is sent once scans work again. Repeated failure alerts are rate-limited to avoid spam.
 
 > Owner notifications use the Discord application owner automatically. Set `OWNER_ID` in `.env` to force a specific Discord user ID.
 

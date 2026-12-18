@@ -37,6 +37,7 @@ const DASHBOARD_HTML_PATH = path.join(STATIC_DIR, 'dashboard.html');
 const ADMIN_CHANGELOG_HTML_PATH = path.join(STATIC_DIR, 'admin-changelog.html');
 const DEAL_TEMPLATE_PATH = path.join(TEMPLATES_DIR, 'deal.html');
 const COLLECTION_TEMPLATE_PATH = path.join(TEMPLATES_DIR, 'collection.html');
+const CHANGELOG_TEMPLATE_PATH = path.join(TEMPLATES_DIR, 'changelog.html');
 const NOT_FOUND_TEMPLATE_PATH = path.join(TEMPLATES_DIR, '404.html');
 
 const DEAL_TYPE_FALLBACK_KEYS = {
@@ -156,6 +157,17 @@ function deal_is_active(row) {
     return Number.isFinite(end) ? end > Date.now() / 1000 : true;
 }
 
+function parse_text_list(value) {
+    if (Array.isArray(value)) return value;
+    if (typeof value !== 'string' || !value.trim()) return [];
+    try {
+        const parsed = JSON.parse(value);
+        return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+        return [];
+    }
+}
+
 function store_landing_path(store) {
     if (store === 'Steam') return '/free-games/steam';
     if (store === 'Epic Games') return '/free-games/epic-games';
@@ -227,6 +239,60 @@ function render_deal_page(row, related_rows, lang = 'en') {
               fallback_key
           )}">${escape_html(fallback_label)}</span>`
         : '';
+    const developer = clean_text(row.developer, 200);
+    const publisher = clean_text(row.publisher, 200);
+    const release_date = clean_text(row.release_date, 40);
+    const genres = parse_text_list(row.genres)
+        .map((genre) => clean_text(genre, 60))
+        .filter(Boolean)
+        .slice(0, 8);
+    const screenshots = parse_text_list(row.screenshots)
+        .map((shot) => safe_image(shot))
+        .filter(Boolean)
+        .slice(0, 6);
+    const game_info_items = [
+        [translate('gameDeveloper', lang), developer],
+        [translate('gamePublisher', lang), publisher],
+        [translate('gameReleaseDate', lang), release_date],
+        [translate('gameGenres', lang), genres.join(', ')],
+    ].filter(([, value]) => Boolean(value));
+    const game_info_section =
+        game_info_items.length > 0
+            ? '<section class="setup-box game-info-box">' +
+              `<h2>${escape_html(translate('gameInfoTitle', lang))}</h2>` +
+              '<dl class="game-info-grid">' +
+              game_info_items
+                  .map(
+                      ([label, value]) =>
+                          `<div class="game-info-item"><dt>${escape_html(
+                              label
+                          )}</dt><dd>${escape_html(value)}</dd></div>`
+                  )
+                  .join('') +
+              '</dl></section>'
+            : '';
+    const game_media_section =
+        screenshots.length > 0
+            ? '<section class="setup-box game-media-box">' +
+              `<h2>${escape_html(translate('gameScreenshotsTitle', lang))}</h2>` +
+              '<div class="screenshot-grid">' +
+              screenshots
+                  .map(
+                      (url, index) =>
+                          `<img src="${escape_html(url)}" alt="${escape_html(
+                              `${title} screenshot ${index + 1}`
+                          )}" loading="lazy" decoding="async" width="320" height="180" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src='/placeholder-game.jpg'">`
+                  )
+                  .join('') +
+              '</div></section>'
+            : '';
+    let release_date_iso = '';
+    if (release_date) {
+        const parsed_release = new Date(release_date);
+        if (!Number.isNaN(parsed_release.getTime())) {
+            release_date_iso = parsed_release.toISOString().slice(0, 10);
+        }
+    }
     const raw_game_description = clean_description(row.description, 1200);
     const game_description =
         raw_game_description && raw_game_description.toLowerCase() !== title.toLowerCase()
@@ -335,6 +401,15 @@ function render_deal_page(row, related_rows, lang = 'en') {
                 sku: id,
                 brand: { '@type': 'Brand', name: store },
                 offers: offer,
+                ...(developer
+                    ? { author: { '@type': 'Organization', name: developer } }
+                    : {}),
+                ...(publisher
+                    ? { publisher: { '@type': 'Organization', name: publisher } }
+                    : {}),
+                ...(genres.length ? { genre: genres } : {}),
+                ...(screenshots.length ? { screenshot: screenshots } : {}),
+                ...(release_date_iso ? { datePublished: release_date_iso } : {}),
             },
             {
                 '@type': 'BreadcrumbList',
@@ -402,6 +477,8 @@ function render_deal_page(row, related_rows, lang = 'en') {
         __OFFER_LABEL__: escape_html(offer_label),
         __STATUS_BANNER__: status_banner,
         __DEAL_TYPE_LABEL_HTML__: deal_type_label_html,
+        __GAME_INFO_SECTION__: game_info_section,
+        __GAME_MEDIA_SECTION__: game_media_section,
         __HREFLANG_HTML__: hreflang_html(`/deal/${encodeURIComponent(id)}`),
         __OG_LOCALE__: og_locale(lang),
         __OG_LOCALE_ALTERNATES__: og_locale_alternates(lang),
@@ -557,7 +634,13 @@ function render_ending_soon_section(rows, lang = 'en') {
     );
 }
 
-function render_pagination({ page, total_pages, path_base, lang = 'en' }) {
+function render_pagination({
+    page,
+    total_pages,
+    path_base,
+    lang = 'en',
+    aria_label_key = 'archiveLandingTitle',
+}) {
     if (!Number.isFinite(page) || !Number.isFinite(total_pages) || total_pages <= 1) {
         return '';
     }
@@ -585,7 +668,7 @@ function render_pagination({ page, total_pages, path_base, lang = 'en' }) {
 
     return (
         `<nav class="pagination" aria-label="${escape_html(
-            translate('archiveLandingTitle', lang)
+            translate(aria_label_key, lang)
         )}">` +
         previous +
         `<span class="pagination-info">${escape_html(indicator)}</span>` +
@@ -921,6 +1004,130 @@ function render_collection_page({
     });
 }
 
+function render_changelog_page({
+    lang = 'en',
+    entries = [],
+    page = 1,
+    total_pages = 1,
+}) {
+    const path = page > 1 ? `/changelog?page=${page}` : '/changelog';
+    const heading = translate('changelogHeading', lang);
+    const intro = translate('changelogIntro', lang);
+    const empty = translate('changelogEmpty', lang);
+    const updated_label = translate('changelogUpdatedLabel', lang);
+
+    const entries_html =
+        entries.length > 0
+            ? entries
+                  .map((entry) => {
+                      const id = Number(entry.id) || 0;
+                      const title = clean_text(entry.title, 160) || 'Update';
+                      const version = clean_text(entry.version, 40);
+                      const body = clamp_text(String(entry.body || ''), 5000);
+                      let updated_text = '';
+                      if (entry.updated_at) {
+                          const date = new Date(entry.updated_at);
+                          if (!Number.isNaN(date.getTime())) {
+                              updated_text = date.toLocaleString(locale_for(lang), {
+                                  dateStyle: 'medium',
+                                  timeStyle: 'short',
+                              });
+                          }
+                      }
+                      return (
+                          `<article class="changelog-entry" id="entry-${id}">` +
+                          '<div class="changelog-entry-header">' +
+                          `<div><h2>${escape_html(title)}</h2>` +
+                          (version
+                              ? `<span class="changelog-entry-version">${escape_html(
+                                    version
+                                )}</span>`
+                              : '') +
+                          '</div>' +
+                          (updated_text
+                              ? `<time class="changelog-entry-date">${escape_html(
+                                    `${updated_label} ${updated_text}`
+                                )}</time>`
+                              : '') +
+                          '</div>' +
+                          `<p class="changelog-entry-body">${escape_html(body)}</p>` +
+                          '</article>'
+                      );
+                  })
+                  .join('')
+            : `<p id="loading-text">${escape_html(empty)}</p>`;
+
+    const pagination_html = render_pagination({
+        page,
+        total_pages,
+        path_base: '/changelog',
+        lang,
+        aria_label_key: 'changelogHeading',
+    });
+
+    const canonical = lang_url(path, lang);
+    const json_ld = serialize_json_ld({
+        '@context': 'https://schema.org',
+        '@graph': [
+            {
+                '@type': 'WebSite',
+                '@id': `${BASE_URL}/#website`,
+                url: `${BASE_URL}/`,
+                name: 'Free Game Deals',
+                inLanguage: lang,
+            },
+            {
+                '@type': 'CollectionPage',
+                '@id': `${canonical}#webpage`,
+                url: canonical,
+                name: translate('changelogPageTitle', lang),
+                description: translate('changelogMetaDescription', lang),
+                inLanguage: lang,
+                mainEntity: {
+                    '@type': 'ItemList',
+                    itemListElement: entries.map((entry, index) => ({
+                        '@type': 'ListItem',
+                        position: index + 1,
+                        name: clean_text(entry.title, 160) || 'Update',
+                        url: `${lang_url('/changelog', lang)}#entry-${Number(entry.id) || 0}`,
+                    })),
+                },
+            },
+            {
+                '@type': 'BreadcrumbList',
+                itemListElement: [
+                    {
+                        '@type': 'ListItem',
+                        position: 1,
+                        name: translate('homeLink', lang),
+                        item: lang_url('/', lang),
+                    },
+                    {
+                        '@type': 'ListItem',
+                        position: 2,
+                        name: heading,
+                        item: lang_url('/changelog', lang),
+                    },
+                ],
+            },
+        ],
+    });
+
+    let html = load_template(CHANGELOG_TEMPLATE_PATH, lang)
+        .replace(/__HEADING__/g, escape_html(heading))
+        .replace('__INTRO__', escape_html(intro))
+        .replace('__ENTRIES_HTML__', entries_html)
+        .replace('__PAGINATION_HTML__', pagination_html)
+        .replace('__JSON_LD__', json_ld);
+
+    return apply_page_meta(html, {
+        lang,
+        path,
+        title_key: 'changelogPageTitle',
+        description_key: 'changelogMetaDescription',
+    });
+}
+
 function render_not_found_page(lang = 'en', joke = '') {
     const fallback = translate('notFoundJokeFallback', lang);
     const joke_text = String(joke || fallback).trim() || fallback;
@@ -1019,6 +1226,7 @@ module.exports = {
     render_game_cards,
     render_ending_soon_section,
     render_pagination,
+    render_changelog_page,
     render_not_found_page,
     fill_i18n,
     get_request_lang,

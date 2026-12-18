@@ -176,6 +176,27 @@ async function scrape_steam() {
             deal.description = clean_description(
                 details.short_description || details.detailed_description || ''
             );
+            deal.developer = clean_text(
+                Array.isArray(details.developers) ? details.developers.join(', ') : '',
+                200
+            );
+            deal.publisher = clean_text(
+                Array.isArray(details.publishers) ? details.publishers.join(', ') : '',
+                200
+            );
+            deal.genres = Array.isArray(details.genres)
+                ? details.genres
+                      .map((genre) => clean_text(genre?.description, 60))
+                      .filter(Boolean)
+                      .slice(0, 8)
+                : [];
+            deal.release_date = clean_text(details.release_date?.date || '', 40);
+            deal.screenshots = Array.isArray(details.screenshots)
+                ? details.screenshots
+                      .map((shot) => safe_image(shot?.path_thumbnail || shot?.path_full))
+                      .filter(Boolean)
+                      .slice(0, 6)
+                : [];
         }
 
         deal.end_date = end_date;

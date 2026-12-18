@@ -107,12 +107,17 @@
 
         const footer = document.createElement('div');
         footer.className = 'changelog-popup-actions';
+        const archive_link = document.createElement('a');
+        archive_link.className = 'changelog-popup-link';
+        archive_link.href = `/changelog#entry-${Number(entry.id) || 0}`;
+        archive_link.dataset.i18n = 'changelogArchiveLink';
+        archive_link.textContent = tr('changelogArchiveLink', 'Changelog');
         const dismiss = document.createElement('button');
         dismiss.type = 'button';
         dismiss.className = 'btn btn-outline changelog-popup-dismiss';
         dismiss.dataset.i18n = 'changelogDismiss';
         dismiss.textContent = tr('changelogDismiss', 'Got it');
-        footer.appendChild(dismiss);
+        footer.append(archive_link, dismiss);
         popup.appendChild(footer);
 
         const close = () => {

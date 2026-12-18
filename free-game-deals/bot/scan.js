@@ -25,13 +25,14 @@ const {
 const { client, db, BASE_URL, MAX_EMBEDS_PER_MESSAGE } = require('./context');
 const { run_query, run_exec } = require('../lib/db');
 const { clean_description } = require('../lib/sanitize');
-const { t, chunk, build_embed } = require('./embeds');
+const { t, chunk, build_embed, build_ending_embed } = require('./embeds');
 const { resolve_role_for_store } = require('./roles');
 const { handle_scan_alerts } = require('./scan-alerts');
 const {
     set_last_scan_time,
     set_scan_in_progress,
     set_last_scan_summary,
+    record_scan_history,
     update_guild_count,
 } = require('./settings');
 const scrape_steam = require('../scrapers/steam.js');
@@ -131,8 +132,10 @@ async function save_sent_deals(games) {
         const date_now = new Date().toISOString().replace('T', ' ').substring(0, 16);
         await run_exec(
             db,
-            `INSERT INTO sent_deals (id, title, thumb, link, description, date, end_date, store, deal_type, notified)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
+            `INSERT INTO sent_deals
+                (id, title, thumb, link, description, date, end_date, store, deal_type,
+                 developer, publisher, genres, release_date, screenshots, notified)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)
              ON CONFLICT(id) DO UPDATE SET
                  title = excluded.title,
                  thumb = excluded.thumb,
@@ -142,6 +145,11 @@ async function save_sent_deals(games) {
                  end_date = excluded.end_date,
                  store = excluded.store,
                  deal_type = excluded.deal_type,
+                 developer = COALESCE(excluded.developer, sent_deals.developer),
+                 publisher = COALESCE(excluded.publisher, sent_deals.publisher),
+                 genres = COALESCE(excluded.genres, sent_deals.genres),
+                 release_date = COALESCE(excluded.release_date, sent_deals.release_date),
+                 screenshots = COALESCE(excluded.screenshots, sent_deals.screenshots),
                  notified = 1`,
             [
                 game.id,
@@ -153,9 +161,185 @@ async function save_sent_deals(games) {
                 game.end_date == null ? null : String(game.end_date),
                 game.store,
                 game.deal_type || null,
+                game.developer || null,
+                game.publisher || null,
+                Array.isArray(game.genres)
+                    ? JSON.stringify(game.genres.slice(0, 12))
+                    : game.genres || null,
+                game.release_date || null,
+                Array.isArray(game.screenshots)
+                    ? JSON.stringify(game.screenshots.slice(0, 6))
+                    : game.screenshots || null,
             ]
         );
     }
+}
+
+function find_alert_channel(guild, conf) {
+    let channel = conf.channel_id
+        ? guild.channels.cache.get(String(conf.channel_id))
+        : null;
+    if (!channel || !channel.isTextBased() || !channel.isSendable()) {
+        channel = guild.channels.cache.find((item) => item.name === 'free-games');
+    }
+    return channel && channel.isTextBased() && channel.isSendable() ? channel : null;
+}
+
+function channel_can_send(channel, guild) {
+    const me = guild.members.me;
+    if (!me) return null;
+    const permissions = channel.permissionsFor(me);
+    const required = [
+        PermissionsBitField.Flags.ViewChannel,
+        PermissionsBitField.Flags.SendMessages,
+        PermissionsBitField.Flags.EmbedLinks,
+    ];
+    if (!permissions?.has(required)) return null;
+    return permissions;
+}
+
+function resolve_ping(guild, conf, store, can_ping) {
+    let ping_role = resolve_role_for_store(conf, store);
+    if (ping_role === guild.id) ping_role = 'everyone';
+    if (ping_role !== 'everyone' && !guild.roles.cache.has(ping_role)) {
+        let fallback_role = String(conf.ping_role || 'everyone');
+        if (fallback_role === guild.id) fallback_role = 'everyone';
+        ping_role =
+            fallback_role === 'everyone' || guild.roles.cache.has(fallback_role)
+                ? fallback_role
+                : null;
+    }
+    if (!can_ping || !ping_role) return { ping_text: '', allowed_mentions: { parse: [] } };
+    return ping_role === 'everyone'
+        ? { ping_text: '@everyone', allowed_mentions: { parse: ['everyone'] } }
+        : { ping_text: `<@&${ping_role}>`, allowed_mentions: { parse: [], roles: [ping_role] } };
+}
+
+async function send_ending_reminders(new_game_ids, errors) {
+    if (!client.user) return 0;
+
+    const now = Math.floor(Date.now() / 1000);
+    const active_rows = await run_query(
+        db,
+        `SELECT * FROM sent_deals
+         WHERE notified = 1
+           AND end_date IS NOT NULL
+           AND end_date != ''
+           AND end_date != 'null'
+           AND CAST(end_date AS INTEGER) > ?
+           AND CAST(end_date AS INTEGER) <= ?
+         ORDER BY CAST(end_date AS INTEGER) ASC`,
+        [now, now + 7 * 24 * 60 * 60]
+    );
+    if (active_rows.length === 0) return 0;
+
+    const enabled_settings = await run_query(
+        db,
+        'SELECT * FROM guild_settings WHERE reminders_on = 1'
+    );
+    if (enabled_settings.length === 0) return 0;
+    const conf_map = new Map(
+        enabled_settings.map((row) => [String(row.guild_id), row])
+    );
+
+    let messages_sent = 0;
+    for (const guild of client.guilds.cache.values()) {
+        try {
+            const conf = conf_map.get(guild.id);
+            if (!conf) continue;
+
+            const channel = find_alert_channel(guild, conf);
+            if (!channel) continue;
+            const permissions = channel_can_send(channel, guild);
+            if (!permissions) continue;
+
+            const server_lang = conf.language || guild.preferredLocale || 'en';
+            const can_ping = permissions.has(PermissionsBitField.Flags.MentionEveryone);
+            const history_btn = new ButtonBuilder()
+                .setLabel(t('historyBtn', server_lang))
+                .setURL(BASE_URL)
+                .setStyle(ButtonStyle.Link);
+            const action_row = new ActionRowBuilder().addComponents(history_btn);
+
+            const reminded_rows = await run_query(
+                db,
+                'SELECT deal_id FROM deal_reminders WHERE guild_id = ?',
+                [guild.id]
+            );
+            const reminded_ids = new Set(reminded_rows.map((row) => String(row.deal_id)));
+            const lead_seconds = Math.max(1, Number(conf.reminder_hours) || 24) * 3600;
+
+            const due_games = active_rows.filter((game) => {
+                if (new_game_ids.has(game.id) || reminded_ids.has(game.id)) return false;
+                if (game.store === 'Steam' && conf.steam_on === 0) return false;
+                if (game.store === 'Epic Games' && conf.epic_on === 0) return false;
+                if (game.store === 'GOG' && conf.gog_on === 0) return false;
+                const end_ts = Number(game.end_date);
+                return Number.isFinite(end_ts) && end_ts <= now + lead_seconds;
+            });
+            if (due_games.length === 0) continue;
+
+            const store_groups = new Map();
+            for (const game of due_games) {
+                const store = game.store || 'Unknown';
+                if (!store_groups.has(store)) store_groups.set(store, []);
+                store_groups.get(store).push(game);
+            }
+
+            for (const [store, store_games] of store_groups) {
+                const { ping_text, allowed_mentions } = resolve_ping(
+                    guild,
+                    conf,
+                    store,
+                    can_ping
+                );
+                let is_first_chunk = true;
+
+                for (const group of chunk(store_games, MAX_EMBEDS_PER_MESSAGE)) {
+                    try {
+                        const sent_msg = await channel.send({
+                            content: is_first_chunk && ping_text ? ping_text : undefined,
+                            embeds: group.map((game) =>
+                                build_ending_embed(
+                                    {
+                                        ...game,
+                                        store: game.store || store,
+                                    },
+                                    server_lang
+                                )
+                            ),
+                            components: [action_row],
+                            allowedMentions: is_first_chunk
+                                ? allowed_mentions
+                                : { parse: [] },
+                        });
+                        is_first_chunk = false;
+                        messages_sent += 1;
+
+                        for (const game of group) {
+                            await run_exec(
+                                db,
+                                `INSERT OR IGNORE INTO deal_reminders (deal_id, guild_id, sent_at)
+                                 VALUES (?, ?, ?)`,
+                                [game.id, guild.id, new Date().toISOString()]
+                            );
+                        }
+                    } catch (error) {
+                        console.error(
+                            `Ending reminder send error (Guild: ${guild.id})`,
+                            error
+                        );
+                        errors.push(error.message);
+                    }
+                }
+            }
+        } catch (error) {
+            console.error(`Ending reminders error (Guild: ${guild.id})`, error);
+            errors.push(error.message);
+        }
+    }
+
+    return messages_sent;
 }
 
 let scan_promise = null;
@@ -167,6 +351,7 @@ function scan_loop() {
         const errors = [];
         let new_deals = 0;
         let messages_sent = 0;
+        let new_game_ids = new Set();
 
         try {
             await set_last_scan_time(Date.now());
@@ -176,6 +361,7 @@ function scan_loop() {
             const scan_result = await get_free_games();
             const new_games = scan_result.new_deals;
             new_deals = new_games.length;
+            new_game_ids = new Set(new_games.map((game) => game.id));
             errors.push(
                 ...scan_result.failed_stores.map((store) => `${store} scan failed`)
             );
@@ -346,6 +532,13 @@ function scan_loop() {
                 const sent_games = new_games.filter((game) => sent_ids.has(game.id));
                 if (sent_games.length > 0) await save_sent_deals(sent_games);
             }
+
+            try {
+                messages_sent += await send_ending_reminders(new_game_ids, errors);
+            } catch (error) {
+                console.error('Ending reminders error:', error);
+                errors.push(error.message);
+            }
         } catch (error) {
             console.error('Scan error:', error);
             errors.push(error.message);
@@ -364,6 +557,12 @@ function scan_loop() {
             await set_last_scan_summary(summary);
         } catch (error) {
             console.warn('Could not store the last scan summary:', error.message);
+        }
+
+        try {
+            await record_scan_history(summary);
+        } catch (error) {
+            console.warn('Could not store scan history:', error.message);
         }
 
         await handle_scan_alerts(summary);
@@ -389,6 +588,7 @@ module.exports = {
     get_free_games,
     mark_ended_deals,
     save_sent_deals,
+    send_ending_reminders,
     scan_loop,
     is_scan_running,
 };

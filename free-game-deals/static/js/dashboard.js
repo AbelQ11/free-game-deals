@@ -326,6 +326,8 @@
         const steam = document.getElementById('dashboard-steam');
         const epic = document.getElementById('dashboard-epic');
         const gog = document.getElementById('dashboard-gog');
+        const reminders = document.getElementById('dashboard-reminders');
+        const reminder_hours = document.getElementById('dashboard-reminder-hours');
 
         if (language) render_languages(language, guild.settings.language);
         if (ping_role) render_roles(ping_role, guild.roles, guild.settings.ping_role);
@@ -336,6 +338,14 @@
         if (steam) steam.checked = Boolean(guild.settings.steam_on);
         if (epic) epic.checked = Boolean(guild.settings.epic_on);
         if (gog) gog.checked = Boolean(guild.settings.gog_on);
+        if (reminders) reminders.checked = Boolean(guild.settings.reminders_on);
+        if (reminder_hours) {
+            reminder_hours.value = String(guild.settings.reminder_hours || 24);
+        }
+        const preview = document.getElementById('dashboard-alert-preview');
+        if (preview) preview.hidden = true;
+        const alert_status = document.getElementById('dashboard-alert-status');
+        if (alert_status) alert_status.textContent = '';
 
         render_guild_list();
     }
@@ -350,6 +360,128 @@
     function set_scan_state(message) {
         const element = document.getElementById('dashboard-scan-state');
         if (element) element.textContent = message;
+    }
+
+    function set_alert_status(message, is_error) {
+        const element = document.getElementById('dashboard-alert-status');
+        if (!element) return;
+        element.textContent = message;
+        element.classList.toggle('is-error', Boolean(is_error));
+    }
+
+    function render_alert_preview() {
+        const preview = document.getElementById('dashboard-alert-preview');
+        if (!preview) return;
+        const steam = document.getElementById('dashboard-steam');
+        const epic = document.getElementById('dashboard-epic');
+        const gog = document.getElementById('dashboard-gog');
+        let store = 'Steam';
+        if (steam && !steam.checked) {
+            if (epic && epic.checked) store = 'Epic Games';
+            else if (gog && gog.checked) store = 'GOG';
+        }
+        preview.replaceChildren();
+
+        const embed = document.createElement('div');
+        embed.className = 'alert-preview-embed';
+        const title = document.createElement('div');
+        title.className = 'alert-preview-title';
+        title.textContent = `${tr('newGameTitle', 'FREE GAME')} : ${tr(
+            'dashboardTestAlertSample',
+            'Sample Game'
+        )}`;
+        const description = document.createElement('div');
+        description.className = 'alert-preview-description';
+        description.textContent = tr(
+            'newGameDesc',
+            'A new game is currently 100% free on **{store}**!'
+        ).replaceAll('{store}', store);
+        const footer = document.createElement('div');
+        footer.className = 'alert-preview-footer';
+        footer.textContent = 'Deal ID: test | Free Game Deals';
+        embed.append(title, description, footer);
+        preview.appendChild(embed);
+        preview.hidden = false;
+    }
+
+    async function send_test_alert() {
+        if (!selected_guild) return;
+        const button = document.getElementById('dashboard-test-alert');
+        const channel = document.getElementById('dashboard-channel');
+        if (button) button.disabled = true;
+        set_alert_status(tr('dashboardTestAlertSending', 'Sending test alert...'), false);
+
+        try {
+            const response = await fetch('/api/dashboard/test-alert', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Accept: 'application/json',
+                    'X-CSRF-Token': csrf_token || '',
+                },
+                body: JSON.stringify({
+                    guild_id: selected_guild.id,
+                    channel_id: channel && channel.value ? channel.value : null,
+                }),
+            });
+            let data = null;
+            try {
+                data = await response.json();
+            } catch (_) {
+                data = null;
+            }
+            if (!response.ok || !data || !data.ok) {
+                if (response.status === 400) {
+                    throw new Error(
+                        tr('dashboardTestAlertNoChannel', 'Select an alert channel first.')
+                    );
+                }
+                throw new Error(
+                    (data && (data.detail || data.error)) || 'test alert failed'
+                );
+            }
+            set_alert_status(tr('dashboardTestAlertSent', 'Test alert sent.'), false);
+        } catch (error) {
+            console.error('Dashboard test alert error:', error);
+            set_alert_status(
+                tr('dashboardTestAlertError', 'Could not send the test alert.'),
+                true
+            );
+        } finally {
+            if (button) button.disabled = false;
+        }
+    }
+
+    function render_history(history) {
+        const details = document.getElementById('dashboard-history-details');
+        const list = document.getElementById('dashboard-history-list');
+        if (!details || !list) return;
+        const rows = Array.isArray(history) ? history : [];
+        details.hidden = rows.length === 0;
+        list.replaceChildren();
+        for (const item of rows.slice(0, 10)) {
+            const row = document.createElement('div');
+            row.className = 'dashboard-history-row';
+            const when = item.finished_at
+                ? new Date(item.finished_at).toLocaleString(current_locale(), {
+                      dateStyle: 'short',
+                      timeStyle: 'short',
+                  })
+                : '—';
+            const parts = [
+                when,
+                `${format_number(item.new_deals)} ${tr('dashboardStatusNewDeals', 'New deals')}`,
+                `${format_number(item.messages_sent)} ${tr('dashboardStatusMessages', 'Messages sent')}`,
+                `${item.duration_ms ? format_duration(item.duration_ms) : '—'}`,
+                `${format_number(Array.isArray(item.errors) ? item.errors.length : 0)} ${tr(
+                    'dashboardStatusErrors',
+                    'Errors'
+                )}`,
+            ];
+            row.textContent = parts.join(' · ');
+            list.appendChild(row);
+        }
     }
 
     function update_status_display() {
@@ -390,6 +522,17 @@
                 status.updated_at
             ).toLocaleTimeString(current_locale())}`;
         }
+
+        const next_scan = document.getElementById('dashboard-next-scan');
+        if (next_scan) {
+            next_scan.textContent = status.next_scan_at
+                ? `${tr('dashboardStatusNextScan', 'Next scan')} ${new Date(
+                      status.next_scan_at
+                  ).toLocaleTimeString(current_locale())}`
+                : '';
+        }
+
+        render_history(status.history);
 
         const download = document.getElementById('dashboard-download-errors');
         if (download) download.hidden = scan_errors.length === 0;
@@ -548,6 +691,8 @@
         const steam = document.getElementById('dashboard-steam');
         const epic = document.getElementById('dashboard-epic');
         const gog = document.getElementById('dashboard-gog');
+        const reminders = document.getElementById('dashboard-reminders');
+        const reminder_hours = document.getElementById('dashboard-reminder-hours');
         const button = document.getElementById('dashboard-save');
 
         saving = true;
@@ -574,6 +719,10 @@
                         steam_on: steam ? steam.checked : undefined,
                         epic_on: epic ? epic.checked : undefined,
                         gog_on: gog ? gog.checked : undefined,
+                        reminders_on: reminders ? reminders.checked : undefined,
+                        reminder_hours: reminder_hours
+                            ? Number.parseInt(reminder_hours.value, 10)
+                            : undefined,
                     }),
                 }
             );
@@ -603,9 +752,13 @@
     async function init() {
         const form = document.getElementById('dashboard-form');
         const download_button = document.getElementById('dashboard-download-errors');
+        const preview_button = document.getElementById('dashboard-preview-button');
+        const test_alert_button = document.getElementById('dashboard-test-alert');
         const login = document.getElementById('dashboard-login');
         if (form) form.addEventListener('submit', save_settings);
         if (download_button) download_button.addEventListener('click', download_errors);
+        if (preview_button) preview_button.addEventListener('click', render_alert_preview);
+        if (test_alert_button) test_alert_button.addEventListener('click', send_test_alert);
 
         try {
             const response = await fetch('/api/user', {
@@ -642,6 +795,8 @@
 
     window.addEventListener('fgd:language', () => {
         update_status_display();
+        const preview = document.getElementById('dashboard-alert-preview');
+        if (preview && !preview.hidden) render_alert_preview();
         if (selected_guild) {
             const status = document.getElementById('dashboard-status');
             if (status) status.textContent = '';

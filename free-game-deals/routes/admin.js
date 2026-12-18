@@ -28,6 +28,7 @@ const {
     get_request_lang,
     set_lang_headers,
     apply_page_meta,
+    render_changelog_page,
 } = require('../lib/render');
 
 function get_csrf_token(req) {
@@ -99,6 +100,48 @@ function register_admin_routes(app, { db, run_query, run_get, run_exec }) {
                 'public, max-age=30, stale-while-revalidate=120'
             );
             res.json({ entry: serialize_entry(row) });
+        } catch (error) {
+            next(error);
+        }
+    });
+
+    app.get('/changelog', async (req, res, next) => {
+        const lang = get_request_lang(req);
+        set_lang_headers(req, res, lang);
+        const requested = Number.parseInt(req.query.page, 10);
+        const requested_page =
+            Number.isFinite(requested) && requested > 0 ? requested : 1;
+        const page_size = 10;
+
+        try {
+            const count_row = await run_get(
+                db,
+                'SELECT COUNT(*) AS count FROM changelog_entries WHERE published = 1'
+            );
+            const total = Number(count_row?.count) || 0;
+            const total_pages = Math.max(1, Math.ceil(total / page_size));
+            const page = Math.min(requested_page, total_pages);
+            const offset = (page - 1) * page_size;
+            const entries = await run_query(
+                db,
+                `SELECT id, title, version, body, created_at, updated_at
+                 FROM changelog_entries
+                 WHERE published = 1
+                 ORDER BY updated_at DESC, id DESC
+                 LIMIT ? OFFSET ?`,
+                [page_size, offset]
+            );
+
+            res.set('Content-Type', 'text/html; charset=utf-8');
+            res.set('Cache-Control', 'no-cache');
+            res.send(
+                render_changelog_page({
+                    lang,
+                    entries,
+                    page,
+                    total_pages,
+                })
+            );
         } catch (error) {
             next(error);
         }

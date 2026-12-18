@@ -73,6 +73,11 @@ async function ensure_schema(db) {
             end_date TEXT,
             store TEXT,
             deal_type TEXT,
+            developer TEXT,
+            publisher TEXT,
+            genres TEXT,
+            release_date TEXT,
+            screenshots TEXT,
             notified INTEGER DEFAULT 0
         )
     `);
@@ -88,7 +93,9 @@ async function ensure_schema(db) {
             channel_id TEXT,
             steam_role TEXT,
             epic_role TEXT,
-            gog_role TEXT
+            gog_role TEXT,
+            reminders_on INTEGER DEFAULT 0,
+            reminder_hours INTEGER DEFAULT 24
         )
     `);
 
@@ -132,6 +139,27 @@ async function ensure_schema(db) {
         )
     `);
 
+    await run_exec(db, `
+        CREATE TABLE IF NOT EXISTS deal_reminders (
+            deal_id TEXT NOT NULL,
+            guild_id TEXT NOT NULL,
+            sent_at TEXT NOT NULL,
+            PRIMARY KEY(deal_id, guild_id)
+        )
+    `);
+
+    await run_exec(db, `
+        CREATE TABLE IF NOT EXISTS scan_history (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            started_at INTEGER,
+            finished_at INTEGER,
+            duration_ms INTEGER,
+            new_deals INTEGER DEFAULT 0,
+            messages_sent INTEGER DEFAULT 0,
+            errors TEXT
+        )
+    `);
+
     // Migrate databases created by older versions of the bot.
     const columns = await run_query(db, 'PRAGMA table_info(sent_deals)');
     const names = new Set(columns.map((column) => column.name));
@@ -164,6 +192,16 @@ async function ensure_schema(db) {
         }
     }
 
+    for (const column of ['developer', 'publisher', 'genres', 'release_date', 'screenshots']) {
+        if (!names.has(column)) {
+            try {
+                await run_exec(db, `ALTER TABLE sent_deals ADD COLUMN ${column} TEXT`);
+            } catch (error) {
+                if (!/duplicate column name/i.test(error.message)) throw error;
+            }
+        }
+    }
+
     const guild_settings_columns = await run_query(db, 'PRAGMA table_info(guild_settings)');
     const guild_settings_names = new Set(
         guild_settings_columns.map((column) => column.name)
@@ -178,6 +216,19 @@ async function ensure_schema(db) {
                 `ALTER TABLE guild_settings ADD COLUMN ${role_column} TEXT`
             );
         }
+    }
+
+    if (!guild_settings_names.has('reminders_on')) {
+        await run_exec(
+            db,
+            'ALTER TABLE guild_settings ADD COLUMN reminders_on INTEGER DEFAULT 0'
+        );
+    }
+    if (!guild_settings_names.has('reminder_hours')) {
+        await run_exec(
+            db,
+            'ALTER TABLE guild_settings ADD COLUMN reminder_hours INTEGER DEFAULT 24'
+        );
     }
 
     // Manual scans were removed: drop the old request queue and its timestamp.
@@ -217,6 +268,14 @@ async function ensure_schema(db) {
     await run_exec(
         db,
         'CREATE INDEX IF NOT EXISTS idx_changelog_published ON changelog_entries(published, updated_at DESC)'
+    );
+    await run_exec(
+        db,
+        'CREATE INDEX IF NOT EXISTS idx_deal_reminders_guild ON deal_reminders(guild_id)'
+    );
+    await run_exec(
+        db,
+        'CREATE INDEX IF NOT EXISTS idx_scan_history_finished ON scan_history(finished_at DESC)'
     );
 }
 

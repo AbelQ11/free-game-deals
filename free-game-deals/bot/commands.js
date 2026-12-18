@@ -24,7 +24,12 @@ const {
 
 const { db, CLIENT_ID } = require('./context');
 const { run_query, run_exec } = require('../lib/db');
-const { t, ACTIVE_DEALS_SQL, generate_embeds } = require('./embeds');
+const {
+    t,
+    ACTIVE_DEALS_SQL,
+    generate_embeds,
+    generate_ending_embeds,
+} = require('./embeds');
 const { get_store_option } = require('./roles');
 const { build_commands } = require('./command-definitions');
 
@@ -87,6 +92,52 @@ async function handle_interaction(interaction) {
             }
         } catch (error) {
             console.error('/list error:', error);
+            await interaction.reply({
+                content: t('commandError', user_lang),
+                flags: MessageFlags.Ephemeral,
+            });
+        }
+        return;
+    }
+
+    // /ending
+    if (interaction.commandName === 'ending') {
+        const hours = Math.max(
+            1,
+            Math.min(168, Number.parseInt(interaction.options.getString('within') || '48', 10) || 48)
+        );
+        const now = Math.floor(Date.now() / 1000);
+        try {
+            const rows = await run_query(
+                db,
+                `SELECT * FROM sent_deals
+                 WHERE end_date IS NOT NULL
+                   AND end_date != ''
+                   AND end_date != 'null'
+                   AND CAST(end_date AS INTEGER) > ?
+                   AND CAST(end_date AS INTEGER) <= ?
+                 ORDER BY CAST(end_date AS INTEGER) ASC
+                 LIMIT 10`,
+                [now, now + hours * 3600]
+            );
+            if (rows.length > 0) {
+                await interaction.reply({
+                    content: t('endingCommandSummary', user_lang).replace(
+                        '{hours}',
+                        String(hours)
+                    ),
+                    embeds: generate_ending_embeds(rows, user_lang),
+                });
+            } else {
+                await interaction.reply({
+                    content: t('endingCommandEmpty', user_lang).replace(
+                        '{hours}',
+                        String(hours)
+                    ),
+                });
+            }
+        } catch (error) {
+            console.error('/ending error:', error);
             await interaction.reply({
                 content: t('commandError', user_lang),
                 flags: MessageFlags.Ephemeral,
@@ -301,6 +352,69 @@ async function handle_interaction(interaction) {
             console.error('/store error:', error);
             await interaction.reply({
                 content: t('commandError', user_lang),
+                flags: MessageFlags.Ephemeral,
+            });
+        }
+        return;
+    }
+
+    // /remind
+    if (interaction.commandName === 'remind') {
+        if (!interaction.memberPermissions?.has(PermissionsBitField.Flags.Administrator)) {
+            return interaction.reply({
+                content: t('adminOnly', user_lang),
+                flags: MessageFlags.Ephemeral,
+            });
+        }
+
+        const enabled = interaction.options.getBoolean('enabled');
+        const hours = interaction.options.getInteger('hours');
+
+        try {
+            await run_exec(
+                db,
+                'INSERT INTO guild_settings (guild_id) VALUES (?) ON CONFLICT(guild_id) DO NOTHING',
+                [interaction.guild.id]
+            );
+
+            if (hours !== null && hours !== undefined) {
+                if (!Number.isInteger(hours) || hours < 1 || hours > 168) {
+                    return interaction.reply({
+                        content: t('remindHoursInvalid', user_lang),
+                        flags: MessageFlags.Ephemeral,
+                    });
+                }
+                await run_exec(
+                    db,
+                    'UPDATE guild_settings SET reminder_hours = ? WHERE guild_id = ?',
+                    [hours, interaction.guild.id]
+                );
+            }
+
+            if (enabled !== null && enabled !== undefined) {
+                await run_exec(
+                    db,
+                    'UPDATE guild_settings SET reminders_on = ? WHERE guild_id = ?',
+                    [enabled ? 1 : 0, interaction.guild.id]
+                );
+            }
+
+            const rows = await run_query(
+                db,
+                'SELECT reminders_on, reminder_hours FROM guild_settings WHERE guild_id = ?',
+                [interaction.guild.id]
+            );
+            const current = rows[0] || { reminders_on: 0, reminder_hours: 24 };
+            await interaction.reply({
+                content: t('remindUpdated', user_lang)
+                    .replace('{status}', Number(current.reminders_on) ? 'ON' : 'OFF')
+                    .replace('{hours}', String(current.reminder_hours || 24)),
+                flags: MessageFlags.Ephemeral,
+            });
+        } catch (error) {
+            console.error('/remind error:', error);
+            await interaction.reply({
+                content: t('remindError', user_lang),
                 flags: MessageFlags.Ephemeral,
             });
         }

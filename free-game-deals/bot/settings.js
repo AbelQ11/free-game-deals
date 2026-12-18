@@ -96,6 +96,28 @@ async function get_last_scan_summary() {
     }
 }
 
+async function record_scan_history(summary) {
+    await run_exec(
+        db,
+        `INSERT INTO scan_history
+            (started_at, finished_at, duration_ms, new_deals, messages_sent, errors)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [
+            summary.started_at || null,
+            summary.finished_at || null,
+            summary.duration_ms || 0,
+            summary.new_deals || 0,
+            summary.messages_sent || 0,
+            JSON.stringify(Array.isArray(summary.errors) ? summary.errors : []),
+        ]
+    );
+    await run_exec(
+        db,
+        `DELETE FROM scan_history
+         WHERE id NOT IN (SELECT id FROM scan_history ORDER BY id DESC LIMIT 100)`
+    );
+}
+
 async function update_guild_count() {
     await run_exec(
         db,
@@ -115,5 +137,6 @@ module.exports = {
     set_scan_in_progress,
     set_last_scan_summary,
     get_last_scan_summary,
+    record_scan_history,
     update_guild_count,
 };
