@@ -19,8 +19,8 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&family=JetBrains+Mono:wght@400;500;600&family=Sofia+Sans+Extra+Condensed:wght@400;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/css/style.css?v=20261215d">
-    <link rel="stylesheet" href="/css/dashboard.css?v=20261215b">
+    <link rel="stylesheet" href="/css/style.css?v=20261218a">
+    <link rel="stylesheet" href="/css/dashboard.css?v=20261218a">
 </head>
 <body>
 <div id="ambient-bg"></div>
@@ -51,9 +51,12 @@
 </nav>
 
 <div class="container container-centered dashboard-page">
-    <header>
-        <h1 data-i18n="dashboardTitle">Server dashboard</h1>
-        <p class="subtitle" data-i18n="dashboardSubtitle">Manage the bot settings for your Discord servers.</p>
+    <header class="dashboard-page-header">
+        <div>
+            <h1 data-i18n="dashboardTitle">Server dashboard</h1>
+            <p class="subtitle" data-i18n="dashboardSubtitle">Manage the bot settings for your Discord servers.</p>
+        </div>
+        <a href="/admin/changelog" class="btn btn-outline" id="dashboard-admin-link" data-i18n="adminChangelogLink" hidden>Manage changelog</a>
     </header>
 
     <section id="dashboard-login-prompt" class="setup-box dashboard-login-prompt" hidden>
@@ -170,7 +173,7 @@
     </p>
 </footer>
 
-<script src="/js/page-i18n.js?v=20261215c"></script>
-<script src="/js/dashboard.js?v=20261215c"></script>
+<script src="/js/page-i18n.js?v=20261218a"></script>
+<script src="/js/dashboard.js?v=20261218a"></script>
 </body>
 </html>

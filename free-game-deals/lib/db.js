@@ -120,6 +120,18 @@ async function ensure_schema(db) {
         )
     `);
 
+    await run_exec(db, `
+        CREATE TABLE IF NOT EXISTS changelog_entries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            version TEXT,
+            body TEXT NOT NULL,
+            published INTEGER DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+    `);
+
     // Migrate databases created by older versions of the bot.
     const columns = await run_query(db, 'PRAGMA table_info(sent_deals)');
     const names = new Set(columns.map((column) => column.name));
@@ -202,6 +214,10 @@ async function ensure_schema(db) {
     await run_exec(db, 'CREATE INDEX IF NOT EXISTS idx_sent_deals_notified ON sent_deals(notified)');
     await run_exec(db, 'CREATE INDEX IF NOT EXISTS idx_deal_messages_deal ON deal_messages(deal_id)');
     await run_exec(db, 'CREATE INDEX IF NOT EXISTS idx_guilds_updated ON guilds(updated_at)');
+    await run_exec(
+        db,
+        'CREATE INDEX IF NOT EXISTS idx_changelog_published ON changelog_entries(published, updated_at DESC)'
+    );
 }
 
 module.exports = {

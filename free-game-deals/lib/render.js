@@ -34,6 +34,7 @@ const TEMPLATES_DIR = path.join(ROOT_DIR, 'templates');
 const INDEX_HTML_PATH = path.join(STATIC_DIR, 'index.html');
 const STATS_HTML_PATH = path.join(STATIC_DIR, 'stats.html');
 const DASHBOARD_HTML_PATH = path.join(STATIC_DIR, 'dashboard.html');
+const ADMIN_CHANGELOG_HTML_PATH = path.join(STATIC_DIR, 'admin-changelog.html');
 const DEAL_TEMPLATE_PATH = path.join(TEMPLATES_DIR, 'deal.html');
 const COLLECTION_TEMPLATE_PATH = path.join(TEMPLATES_DIR, 'collection.html');
 const NOT_FOUND_TEMPLATE_PATH = path.join(TEMPLATES_DIR, '404.html');
@@ -986,6 +987,10 @@ function get_dashboard_html(lang = 'en') {
     return load_template(DASHBOARD_HTML_PATH, lang);
 }
 
+function get_admin_changelog_html(lang = 'en') {
+    return load_template(ADMIN_CHANGELOG_HTML_PATH, lang);
+}
+
 function get_deal_template(lang = 'en') {
     return load_template(DEAL_TEMPLATE_PATH, lang);
 }
@@ -1029,6 +1034,7 @@ module.exports = {
     get_index_html,
     get_stats_html,
     get_dashboard_html,
+    get_admin_changelog_html,
     get_deal_template,
     get_not_found_template,
 };

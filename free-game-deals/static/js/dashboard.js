@@ -619,6 +619,8 @@
                 show_login_prompt();
                 return;
             }
+            const admin_link = document.getElementById('dashboard-admin-link');
+            if (admin_link) admin_link.hidden = !data.is_admin;
             build_nav(data.user);
         } catch (error) {
             console.error('Dashboard auth error:', error);

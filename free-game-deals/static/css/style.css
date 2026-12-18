@@ -1676,3 +1676,103 @@ footer {
         gap: 4px;
     }
 }
+
+/* Changelog popup */
+.changelog-popup {
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 4200;
+    width: min(420px, calc(100% - 32px));
+    max-height: min(70vh, 520px);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 22px;
+    background: var(--surface);
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-xl);
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+}
+
+.changelog-popup-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+}
+
+.changelog-popup-kicker {
+    display: block;
+    margin-bottom: 4px;
+    color: var(--accent);
+    font: 600 11px var(--font-mono);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.changelog-popup-title {
+    margin: 0;
+    color: var(--text);
+    font: 700 22px/1.15 var(--font-display);
+}
+
+.changelog-popup-version {
+    display: inline-block;
+    margin-top: 6px;
+    padding: 2px 7px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    color: var(--text-subtle);
+    font: 500 11px var(--font-mono);
+}
+
+.changelog-popup-close {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    background: transparent;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: border-color 0.2s, color 0.2s, background-color 0.2s;
+}
+
+.changelog-popup-close:hover {
+    border-color: var(--accent);
+    background: var(--surface-2);
+    color: var(--text);
+}
+
+.changelog-popup-body {
+    margin: 0;
+    overflow-y: auto;
+    color: var(--text-muted);
+    font-size: 14px;
+    line-height: 1.65;
+    white-space: pre-line;
+}
+
+.changelog-popup-actions {
+    display: flex;
+    justify-content: flex-end;
+}
+
+.changelog-popup-dismiss {
+    height: 36px;
+    padding: 0 16px;
+    font-size: 13px;
+}
+
+@media (max-width: 560px) {
+    .changelog-popup {
+        right: 16px;
+        bottom: 16px;
+        width: calc(100% - 32px);
+    }
+}

@@ -179,7 +179,7 @@ function register_page_routes(app, { db, run_query, run_get }) {
         res.type('text/plain');
         res.set('Cache-Control', 'public, max-age=86400');
         res.send(
-            `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth/\nDisallow: /dashboard\nSitemap: ${BASE_URL}/sitemap.xml\n`
+            `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /auth/\nDisallow: /admin/\nDisallow: /dashboard\nSitemap: ${BASE_URL}/sitemap.xml\n`
         );
     });
 

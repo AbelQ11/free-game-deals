@@ -35,6 +35,14 @@ test('ensure_schema creates the dashboard tables and columns', async () => {
             await run_query(db, "SELECT name FROM sqlite_master WHERE type = 'table'")
         ).map((table) => table.name);
         assert.ok(!tables.includes('scan_requests'));
+        assert.ok(tables.includes('changelog_entries'));
+
+        const changelog_columns = (
+            await run_query(db, 'PRAGMA table_info(changelog_entries)')
+        ).map((column) => column.name);
+        for (const column of ['id', 'title', 'version', 'body', 'published', 'updated_at']) {
+            assert.ok(changelog_columns.includes(column));
+        }
     } finally {
         await new Promise((resolve) => db.close(resolve));
         for (const suffix of ['', '-wal', '-shm']) {

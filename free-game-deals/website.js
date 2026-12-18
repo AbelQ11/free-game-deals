@@ -38,6 +38,7 @@ const { register_auth_routes } = require('./routes/auth');
 const { register_page_routes, send_not_found } = require('./routes/pages');
 const { register_dashboard_routes } = require('./routes/dashboard');
 const { register_dashboard_api } = require('./routes/dashboard-api');
+const { register_admin_routes } = require('./routes/admin');
 
 const app = express();
 const db = open_database(DB_NAME);
@@ -206,6 +207,7 @@ register_api_routes(app, { db, run_query, run_get });
 register_page_routes(app, { db, run_query, run_get });
 register_dashboard_routes(app, { db });
 register_dashboard_api(app, { db, run_query, run_exec });
+register_admin_routes(app, { db, run_query, run_get, run_exec });
 
 app.use(
     express.static(path.join(ROOT_DIR, 'static'), {

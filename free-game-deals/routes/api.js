@@ -45,6 +45,7 @@ function register_api_routes(app, { db, run_query, run_get }) {
         if (req.isAuthenticated()) {
             return res.json({
                 loggedIn: true,
+                is_admin: is_admin_user(req.user),
                 user: {
                     username: req.user.username,
                     avatar: req.user.avatar,
@@ -52,7 +53,7 @@ function register_api_routes(app, { db, run_query, run_get }) {
                 },
             });
         }
-        res.json({ loggedIn: false });
+        res.json({ loggedIn: false, is_admin: false });
     });
 
     app.get('/api/config', (req, res) => {
